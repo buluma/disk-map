@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { SkippedPath } from "../types";
 
-export function SkippedPathsPanel({ paths }: { paths: SkippedPath[] }) {
+export function SkippedPathsPanel({ paths, total = paths.length }: { paths: SkippedPath[]; total?: number }) {
   let [open, setOpen] = useState(false);
   if (!paths.length) return null;
 
@@ -13,7 +13,7 @@ export function SkippedPathsPanel({ paths }: { paths: SkippedPath[] }) {
           {open ? "Collapse" : `Expand (${paths.length})`}
         </button>
       </div>
-      <p className="scan-status">Showing up to 100 skipped entries: {paths.filter((entry) => entry.reason === "Excluded").length} excluded by your patterns, {paths.filter((entry) => entry.reason !== "Excluded").length} unreadable or failed.</p>
+      <p className="scan-status">Showing {paths.length} sampled paths of {total.toLocaleString()} skipped entries: {paths.filter((entry) => entry.reason === "Excluded").length} excluded by your patterns, {paths.filter((entry) => entry.reason !== "Excluded").length} unreadable or failed.</p>
       {open && (
         <div className="summary-list">
           {paths.map((entry, index) => (
