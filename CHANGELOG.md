@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0 — 2026-10-25
+
+- Add custom favorite names with inline rename controls and full-path tooltips.
+- Preserve existing favorites across startup and keep folders with the same name distinguishable.
+- Disable Scan and show Scanning… for an active target while allowing concurrent scans of different folders.
+- Prevent duplicate scan calls before the interface updates and re-enable scanning after completion, cancellation, or failure.
+
 ## 0.4.0 — 2026-10-25
 
 - Redesign the storage explorer with a locations, favorites, and scan-history sidebar.
