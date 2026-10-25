@@ -6,9 +6,15 @@ export function FolderTable({
   selectedPath,
   onSelect,
   onFocusDirectory,
+  colors,
+  hoveredPath,
+  onHover,
 }: {
   root: DiskNode;
   selectedPath?: string;
+  colors: Map<string, string>;
+  hoveredPath: string | null;
+  onHover: (path: string | null) => void;
   onSelect: (node: DiskNode) => void;
   onFocusDirectory: (path: string) => void;
 }) {
@@ -37,7 +43,9 @@ export function FolderTable({
       .map((node) => (
         <Fragment key={node.path}>
           <tr
-            className={selectedPath === node.path ? "selected" : ""}
+            className={`${selectedPath === node.path ? "selected" : ""} ${hoveredPath === node.path ? "linked-hover" : ""}`}
+            onMouseEnter={() => onHover(node.path)}
+            onMouseLeave={() => onHover(null)}
             onClick={() => onSelect(node)}
             onDoubleClick={() => node.is_dir && onFocusDirectory(node.path)}
           >
@@ -63,6 +71,7 @@ export function FolderTable({
                 </button>
                 <svg
                   className="file-icon"
+                  style={{ color: colors.get(node.path) }}
                   viewBox="0 0 20 20"
                   fill="none"
                   stroke="currentColor"
@@ -78,6 +87,8 @@ export function FolderTable({
                   className="item-name"
                   aria-pressed={selectedPath === node.path}
                   onClick={() => onSelect(node)}
+                  onFocus={() => onHover(node.path)}
+                  onBlur={() => onHover(null)}
                   onKeyDown={(event) => {
                     if (
                       node.children.length &&
@@ -100,6 +111,7 @@ export function FolderTable({
               <div className="size-track">
                 <div
                   style={{
+                    background: colors.get(node.path),
                     width: `${root.size ? Math.min(100, (node.size / root.size) * 100) : 0}%`,
                   }}
                 />

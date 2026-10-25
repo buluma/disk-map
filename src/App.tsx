@@ -18,7 +18,8 @@ import { CollectorDryRunModal } from "./components/CollectorDryRunModal";
 import { SkippedPathsPanel } from "./components/SkippedPathsPanel";
 import { SunburstMap } from "./components/SunburstMap";
 import { ask } from "@tauri-apps/plugin-dialog";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { buildStorageColors, formatElapsed } from "./storageColors";
 import "./App.css";
 
 // xterm is heavy and only needed once a terminal is opened.
@@ -36,6 +37,14 @@ export default function App() {
     setError: scan.setError,
   });
   let pending = collector.pendingCollectorAction;
+  let [hoveredPath, setHoveredPath] = useState<string | null>(null);
+  let colors = useMemo(
+    () =>
+      scan.scanResult
+        ? buildStorageColors(scan.scanResult.root)
+        : new Map<string, string>(),
+    [scan.scanResult],
+  );
   let [terminal, setTerminal] = useState<{
     path: string;
     elevated: boolean;
@@ -53,6 +62,7 @@ export default function App() {
       : null;
   useEffect(() => {
     setSelection(null);
+    setHoveredPath(null);
   }, [scan.filteredTree, scan.activeClientScanId]);
   function selectNode(node: DiskNode) {
     if (scan.filteredTree)
@@ -169,16 +179,24 @@ export default function App() {
             Choose Folder
           </button>
           <button
-            className="action-btn"
+            className="action-btn favorite-toggle"
+            aria-label={
+              scan.favorites.includes(scan.path.trim())
+                ? "Remove favorite"
+                : "Save favorite"
+            }
+            aria-pressed={scan.favorites.includes(scan.path.trim())}
             onClick={scan.toggleFavorite}
             disabled={!scan.path.trim()}
           >
-            {scan.favorites.includes(scan.path.trim()) ? "Unstar" : "Star"}
+            {scan.favorites.includes(scan.path.trim()) ? "★" : "☆"}
           </button>
           {scan.loading && (
             <button onClick={scan.cancelScan}>Cancel scans</button>
           )}
-          <button onClick={() => scan.scan()}>Scan</button>
+          <button onClick={() => scan.scan()} disabled={!scan.path.trim()}>
+            Scan
+          </button>
         </div>
 
         <details className="scan-options">
@@ -246,7 +264,7 @@ export default function App() {
               <span>Files in scan</span>
             </div>
             <div>
-              <strong>{Math.round(scan.scanResult.elapsedMs / 1000)}s</strong>
+              <strong>{formatElapsed(scan.scanResult.elapsedMs)}</strong>
               <span>Scan time</span>
             </div>
           </section>
@@ -255,7 +273,7 @@ export default function App() {
           <section className="scan-progress">
             <div className="progress-head">
               <strong>Live Scan Progress</strong>
-              <span>{scan.scanProgress.elapsedMs} ms</span>
+              <span>{formatElapsed(scan.scanProgress.elapsedMs)}</span>
             </div>
             <div className="progress-grid">
               <span>Entries: {scan.scanProgress.entriesScanned}</span>
@@ -318,11 +336,17 @@ export default function App() {
                 onFocusDirectory={scan.onFocusDirectory}
                 onSelect={selectNode}
                 selectedPath={selectedNode?.path}
+                colors={colors}
+                hoveredPath={hoveredPath}
+                onHover={setHoveredPath}
               />
               <FolderTable
                 key={`${scan.activeClientScanId}:${scan.filteredTree.path}`}
                 root={scan.filteredTree}
                 selectedPath={selectedNode?.path}
+                colors={colors}
+                hoveredPath={hoveredPath}
+                onHover={setHoveredPath}
                 onSelect={selectNode}
                 onFocusDirectory={scan.onFocusDirectory}
               />
@@ -337,38 +361,25 @@ export default function App() {
               onFocusDirectory={scan.onFocusDirectory}
               onTerminal={openTerminal}
             />
-            <details className="secondary-analysis">
-              <summary>File types & skipped paths</summary>
-              {scan.fileTypeFilter && (
-                <p className="scan-status">
-                  File type filter: {scan.fileTypeFilter}
-                </p>
-              )}
-              <FileTypeBreakdown
-                fileTypes={scan.scanResult?.fileTypes ?? []}
-                selectedType={scan.fileTypeFilter}
-                onSelect={scan.setFileTypeFilter}
-              />
-              <SkippedPathsPanel paths={scan.scanResult?.skippedPaths ?? []} />
-            </details>
           </>
         )}
 
-        <CollectorPanel
-          busy={collector.committing}
-          items={collector.collectorItems}
-          onRemove={(targetPath) =>
-            collector.setCollectorItems((prev) =>
-              removeCollectorItem(prev, targetPath),
-            )
-          }
-          onClear={() => collector.setCollectorItems([])}
-          onMoveToTrash={() => collector.requestCollectorCommit("trash")}
-          onPermanentDelete={() =>
-            collector.requestCollectorCommit("permanent")
-          }
-          homePath={scan.homePath}
-        />
+        {scan.scanResult && (
+          <details className="secondary-analysis">
+            <summary>File types & skipped paths</summary>
+            {scan.fileTypeFilter && (
+              <p className="scan-status">
+                File type filter: {scan.fileTypeFilter}
+              </p>
+            )}
+            <FileTypeBreakdown
+              fileTypes={scan.scanResult?.fileTypes ?? []}
+              selectedType={scan.fileTypeFilter}
+              onSelect={scan.setFileTypeFilter}
+            />
+            <SkippedPathsPanel paths={scan.scanResult?.skippedPaths ?? []} />
+          </details>
+        )}
         {terminal && (
           <Suspense fallback={<p role="status">Loading terminal…</p>}>
             <TerminalPanel
@@ -381,7 +392,18 @@ export default function App() {
         )}
 
         {scan.currentRoot && !scan.filteredTree && (
-          <p className="empty">No results for "{scan.filterQuery}".</p>
+          <p className="empty">
+            No results match the current filters.{" "}
+            <button
+              className="action-btn"
+              onClick={() => {
+                scan.setFilterQuery("");
+                scan.setFileTypeFilter(null);
+              }}
+            >
+              Clear filters
+            </button>
+          </p>
         )}
 
         <details className="secondary-analysis">
@@ -406,7 +428,7 @@ export default function App() {
               <span>Skipped: {scan.scanResult.skipped}</span>
               <span>Permission denied: {scan.scanResult.permissionDenied}</span>
               <span>Errors: {scan.scanResult.errors}</span>
-              <span>Elapsed: {scan.scanResult.elapsedMs} ms</span>
+              <span>Elapsed: {formatElapsed(scan.scanResult.elapsedMs)}</span>
             </section>
           )}
           {scan.scanResult && (
@@ -483,6 +505,21 @@ export default function App() {
             </section>
           )}
         </details>
+        <CollectorPanel
+          busy={collector.committing}
+          items={collector.collectorItems}
+          onRemove={(targetPath) =>
+            collector.setCollectorItems((prev) =>
+              removeCollectorItem(prev, targetPath),
+            )
+          }
+          onClear={() => collector.setCollectorItems([])}
+          onMoveToTrash={() => collector.requestCollectorCommit("trash")}
+          onPermanentDelete={() =>
+            collector.requestCollectorCommit("permanent")
+          }
+          homePath={scan.homePath}
+        />
         {!scan.currentRoot && !scan.loading && (
           <section className="welcome-state">
             <span>◉</span>

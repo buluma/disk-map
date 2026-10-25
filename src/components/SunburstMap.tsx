@@ -86,23 +86,22 @@ function buildSunburstSegments(
   return segments;
 }
 
-function segmentColor(depth: number, index: number) {
-  let hue = (index * 37 + depth * 29) % 360;
-  let saturation = 60 - Math.min(depth * 4, 20);
-  let lightness = 50 - Math.min(depth * 3, 14);
-  return `hsl(${hue} ${saturation}% ${lightness}%)`;
-}
-
 export function SunburstMap({
   root,
   onFocusDirectory,
   onSelect,
   selectedPath,
+  colors,
+  hoveredPath,
+  onHover,
 }: {
   root: DiskNode;
   onFocusDirectory: (path: string) => void;
   onSelect?: (node: DiskNode) => void;
   selectedPath?: string;
+  colors: Map<string, string>;
+  hoveredPath: string | null;
+  onHover: (path: string | null) => void;
 }) {
   let [hovered, setHovered] = useState<SunburstSegment | null>(null);
   let size = 560;
@@ -170,13 +169,19 @@ export function SunburstMap({
               <path
                 key={`${segment.node.path}-${index}`}
                 d={path}
-                fill={segmentColor(segment.depth, index)}
-                className={`sunburst-segment ${clickable ? "clickable" : ""} ${selectedPath === segment.node.path ? "selected" : ""}`}
+                fill={colors.get(segment.node.path) ?? "#8299ce"}
+                className={`sunburst-segment ${clickable ? "clickable" : ""} ${selectedPath === segment.node.path ? "selected" : ""} ${hoveredPath === segment.node.path ? "linked-hover" : ""}`}
                 tabIndex={0}
                 role={clickable ? "button" : "img"}
                 aria-label={`${segment.node.path}: ${formatBytes(segment.node.size)}${clickable ? ", select item" : ""}`}
-                onFocus={() => setHovered(segment)}
-                onBlur={() => setHovered(null)}
+                onFocus={() => {
+                  setHovered(segment);
+                  onHover(segment.node.path);
+                }}
+                onBlur={() => {
+                  setHovered(null);
+                  onHover(null);
+                }}
                 onKeyDown={(event) => {
                   if (
                     clickable &&
@@ -188,8 +193,14 @@ export function SunburstMap({
                       onFocusDirectory(segment.node.path);
                   }
                 }}
-                onMouseEnter={() => setHovered(segment)}
-                onMouseLeave={() => setHovered(null)}
+                onMouseEnter={() => {
+                  setHovered(segment);
+                  onHover(segment.node.path);
+                }}
+                onMouseLeave={() => {
+                  setHovered(null);
+                  onHover(null);
+                }}
                 onDoubleClick={() => {
                   if (segment.node.is_dir) onFocusDirectory(segment.node.path);
                 }}

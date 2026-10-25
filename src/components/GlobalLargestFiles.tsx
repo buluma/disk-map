@@ -48,21 +48,40 @@ export function GlobalLargestFiles({
                 Open folder
               </button>
               <span className="size">{formatBytes(file.size)}</span>
-              <button className="action-btn" onClick={() => onReveal(file.path)} title={`Reveal ${file.path}`}>
+              <button
+                className="action-btn"
+                onClick={() => onReveal(file.path)}
+                title={`Reveal ${file.path}`}
+              >
                 Reveal
               </button>
-              <button className="action-btn" onClick={() => onPreview(file.path)} title={`Preview ${file.path}`}>
+              <button
+                className="action-btn"
+                onClick={() => onPreview(file.path)}
+                title={`Preview ${file.path}`}
+              >
                 Preview
               </button>
-              <button className="action-btn" onClick={() => onOpen(file.path)} title={`Open ${file.path}`}>
+              <button
+                className="action-btn"
+                onClick={() => onOpen(file.path)}
+                title={`Open ${file.path}`}
+              >
                 Open
               </button>
               <button
                 className="action-btn danger"
-                onClick={() => onCollect({ name: file.name, path: file.path, size: file.size, isDir: false })}
-                title={`Collect ${file.path}`}
+                onClick={() =>
+                  onCollect({
+                    name: file.name,
+                    path: file.path,
+                    size: file.size,
+                    isDir: false,
+                  })
+                }
+                title={`Add ${file.path} to cleanup`}
               >
-                Collect
+                Add to cleanup
               </button>
             </div>
           ))}
