@@ -21,6 +21,7 @@ import { ask } from "@tauri-apps/plugin-dialog";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { buildStorageColors, formatElapsed } from "./storageColors";
 import "./App.css";
+import { ScanComparisonPanel } from "./components/ScanComparisonPanel";
 import { ScanCoverage } from "./components/ScanCoverage";
 import { FavoriteLocation } from "./components/FavoriteLocation";
 import { favoriteLabel } from "./favorites";
@@ -276,6 +277,7 @@ export default function App() {
             </div>
           </section>
         )}
+        {scan.scanResult && !scan.resultStale && <ScanComparisonPanel view={scan.comparison} />}
         {scan.scanResult && <ScanCoverage result={scan.scanResult} />}
         {scan.scanProgress && (
           <section className="scan-progress">
