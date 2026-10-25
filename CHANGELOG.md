@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.0 — 2026-10-25
+
+- Accept home-folder shortcuts such as ~/Library/Caches and normalize folder paths consistently.
+- Explain incomplete scans with permission guidance, aggregate error counts and affected path samples.
+- Reorder and remove favorites, show their last scan size/time, and reuse active favorite scans.
+- Compare consecutive compatible scans with total size changes and the largest immediate-item changes.
+- Report cleanup outcomes and observed volume free-space changes, distinguish Trash from reclaimed space, and refresh affected folders using their original scan options.
+
 ## 0.5.0 — 2026-10-25
 
 - Add custom favorite names with inline rename controls and full-path tooltips.
