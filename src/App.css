@@ -1332,3 +1332,7 @@ summary {
 .scan-comparison li { display: flex; justify-content: space-between; gap: 20px; padding: 5px 0; }
 .scan-comparison li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .scan-comparison li strong { white-space: nowrap; }
+
+.cleanup-result { padding: 14px 16px; margin: 16px 0; border: 1px solid #3d6858; border-radius: 10px; font-size: 13px; background: #14231f; }
+.cleanup-result code { overflow-wrap: anywhere; }
+.cleanup-result button { padding: 5px 8px; font-size: 12px; }

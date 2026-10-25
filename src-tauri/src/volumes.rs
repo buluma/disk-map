@@ -1,6 +1,12 @@
 use super::*;
 
 #[tauri::command]
+pub(super) fn get_volume_info(path: String) -> Result<VolumeInfo, String> {
+    volume_info_for_path(&path).ok_or_else(|| "Could not measure free space for this location".to_string())
+}
+
+
+#[tauri::command]
 pub(super) fn list_volumes() -> Result<Vec<VolumeInfo>, String> {
     let mut paths = discover_volume_paths();
     paths.sort();
@@ -227,4 +233,16 @@ pub(super) fn parse_purgeable_bytes_from_text(text: &str) -> Option<u64> {
         }
     }
     None
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    #[test]
+    fn measures_existing_volume_and_reports_missing_path() {
+        let volume = get_volume_info("/".to_string()).expect("root volume is available");
+        assert!(volume.total_bytes > 0);
+        assert!(Path::new(&volume.path).is_absolute());
+        assert!(get_volume_info("/nonexistent-disk-map-volume-probe/absent".to_string()).is_err());
+    }
 }

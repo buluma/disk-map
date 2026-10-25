@@ -24,6 +24,10 @@ import { normalizeFolderPath, tryNormalizeFolderPath } from "../folderPaths";
 
 import { parseSnapshots, recordSnapshot, type ComparisonState } from "../scanComparison";
 
+import { containsPath } from "../cleanup";
+
+type ScanOptions = { depth: number; excludes: string[]; select?: boolean; updatePath?: boolean };
+
 const STORAGE_KEYS = {
   path: "disk-map:path",
   maxDepth: "disk-map:max-depth",
@@ -43,6 +47,9 @@ export function useScanSessions() {
   let [focusedPath, setFocusedPath] = useState<string | null>(null);
   let [error, setError] = useState("");
   let [sessionState, dispatch] = useReducer(sessionReducer, initialSessionState);
+  let stateRef = useRef(sessionState);
+  stateRef.current = sessionState;
+  let sessionOptions = useRef(new Map<number, ScanOptions>());
   let scanSessions = sessionState.sessions;
   let activeClientScanId = sessionState.selectedId;
   let nextScanId = useRef(Date.now());
@@ -65,13 +72,22 @@ export function useScanSessions() {
     setFocusedPath(null);
     setFileTypeFilter(null);
   }
-  async function invalidateAfterCleanup() {
+  async function invalidateAfterCleanup(changedPaths: string[] = []) {
+    const before = stateRef.current;
     cleanupGeneration.current += 1;
     dispatch({ type: "cleanup" });
     snapshots.current = {};
     localStorage.removeItem("disk-map:scan-snapshots");
     setComparisons({});
     await refreshVolumes();
+    const refresh = before.sessions.filter(session => session.result && session.status !== "scanning" &&
+      changedPaths.some(path => containsPath(session.rootPath, path)) &&
+      !changedPaths.some(path => containsPath(path, session.rootPath)));
+    for (const session of refresh) {
+      if (before.sessions.some(active => active.status === "scanning" && active.rootPath === session.rootPath)) continue;
+      const options = sessionOptions.current.get(session.clientScanId);
+      if (options) void scan(session.rootPath, { ...options, select: stateRef.current.selectedId === session.clientScanId, updatePath: false });
+    }
   }
   let [volumes, setVolumes] = useState<VolumeInfo[]>([]);
   let [volumesOpen, setVolumesOpen] = useState(false);
@@ -203,7 +219,7 @@ export function useScanSessions() {
     return () => { disposed = true; unlisten?.(); };
   }, []);
 
-  async function scan(targetOverride?: string) {
+  async function scan(targetOverride?: string, options?: ScanOptions) {
     let targetPath: string;
     try {
       const entered = targetOverride ?? path;
@@ -211,21 +227,24 @@ export function useScanSessions() {
       targetPath = normalizeFolderPath(entered, home);
     } catch (err) { setError(String(err)); return; }
     if (!targetPath) return;
-    if (pendingPaths.current.has(targetPath) || isPathScanning(scanSessions, targetPath)) {
+    if (pendingPaths.current.has(targetPath) || isPathScanning(stateRef.current.sessions, targetPath)) {
       setError(`A scan is already running for ${targetPath}`);
       return;
     }
 
-    setPath(targetPath);
+    if (options?.updatePath !== false) setPath(targetPath);
     pendingPaths.current.add(targetPath);
     let clientScanId = ++nextScanId.current;
-    const scanExcludes = parseExcludePatterns(excludeInput);
-    const scanDepth = maxDisplayDepth;
+    const scanExcludes = options?.excludes ?? parseExcludePatterns(excludeInput);
+    const scanDepth = options?.depth ?? maxDisplayDepth;
+    sessionOptions.current.set(clientScanId, { depth: scanDepth, excludes: scanExcludes });
     const generation = cleanupGeneration.current;
     setError("");
-    setFocusedPath(null);
-    setFileTypeFilter(null);
-    dispatch({ type: "start", id: clientScanId, path: targetPath });
+    if (options?.select !== false) {
+      setFocusedPath(null);
+      setFileTypeFilter(null);
+    }
+    dispatch({ type: "start", id: clientScanId, path: targetPath, select: options?.select });
 
     try {
       let result = await invoke<ScanResult>("scan_directory", {
@@ -241,10 +260,10 @@ export function useScanSessions() {
         snapshots.current = recorded.store;
         try { localStorage.setItem("disk-map:scan-snapshots", JSON.stringify(recorded.store)); } catch { /* Quota limits do not invalidate a completed scan. */ }
         setComparisons((previous) => ({ ...previous, [clientScanId]: recorded.view }));
+        setFavoriteScans((previous) => parseFavoriteScans(JSON.stringify({ ...previous, [targetPath]: {
+          bytes: result.root.size, scannedAt: Date.now(), partial: result.permissionDenied + result.errors > 0,
+        } })));
       }
-      setFavoriteScans((previous) => parseFavoriteScans(JSON.stringify({ ...previous, [targetPath]: {
-        bytes: result.root.size, scannedAt: Date.now(), partial: result.permissionDenied + result.errors > 0,
-      } })));
     } catch (err) {
       dispatch({ type: "fail", id: clientScanId, error: String(err) });
     } finally {

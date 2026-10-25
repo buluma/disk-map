@@ -7,7 +7,7 @@ export type SessionState = {
 };
 export const initialSessionState: SessionState = { sessions: [], selectedId: null, generation: 0 };
 export type SessionAction =
-  | { type: "start"; id: number; path: string }
+  | { type: "start"; id: number; path: string; select?: boolean }
   | { type: "select"; id: number }
   | { type: "progress"; progress: ScanProgress }
   | { type: "complete"; id: number; result: ScanResult }
@@ -30,7 +30,7 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
     // Keep all active work, and at most five completed sessions.
     let active = state.sessions.filter((item) => item.status === "scanning");
     let finished = state.sessions.filter((item) => item.status !== "scanning" && item.rootPath !== action.path).slice(0, 5);
-    return { ...state, selectedId: action.id, sessions: [session, ...active, ...finished] };
+    return { ...state, selectedId: action.select === false ? state.selectedId : action.id, sessions: [session, ...active, ...finished] };
   }
   if (action.type === "cleanup") {
     return { ...state, generation: state.generation + 1,

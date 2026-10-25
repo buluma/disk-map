@@ -68,3 +68,10 @@ describe("active scan target", () => {
     }
   });
 });
+
+it("keeps the selected session when refreshing another folder in the background", () => {
+  let state = sessionReducer(initialSessionState, start(1, "/selected"));
+  state = sessionReducer(state, {type:"start",id:2,path:"/background",select:false});
+  expect(state.selectedId).toBe(1);
+  expect(state.sessions[0].rootPath).toBe("/background");
+});
