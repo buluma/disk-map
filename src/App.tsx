@@ -182,15 +182,15 @@ export default function App() {
           <button
             className="action-btn favorite-toggle"
             aria-label={
-              scan.favorites.includes(scan.path.trim())
+              scan.favorites.includes(scan.favoriteTarget)
                 ? "Remove favorite"
                 : "Save favorite"
             }
-            aria-pressed={scan.favorites.includes(scan.path.trim())}
+            aria-pressed={scan.favorites.includes(scan.favoriteTarget)}
             onClick={scan.toggleFavorite}
             disabled={!scan.path.trim()}
           >
-            {scan.favorites.includes(scan.path.trim()) ? "★" : "☆"}
+            {scan.favorites.includes(scan.favoriteTarget) ? "★" : "☆"}
           </button>
           {scan.loading && (
             <button onClick={scan.cancelScan}>Cancel scans</button>

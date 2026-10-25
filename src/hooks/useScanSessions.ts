@@ -20,6 +20,8 @@ import { initialSessionState, isPathScanning, sessionReducer } from "../scanSess
 
 import { parseFavoriteNames, parseFavoritePaths, renameFavorite } from "../favorites";
 
+import { normalizeFolderPath, tryNormalizeFolderPath } from "../folderPaths";
+
 const STORAGE_KEYS = {
   path: "disk-map:path",
   maxDepth: "disk-map:max-depth",
@@ -31,6 +33,7 @@ const STORAGE_KEYS = {
 
 export function useScanSessions() {
   let [path, setPath] = useState("");
+  let [homePath, setHomePath] = useState("");
   let [filterQuery, setFilterQuery] = useState("");
   let [maxDisplayDepth, setMaxDisplayDepth] = useState(4);
   let [excludeInput, setExcludeInput] = useState(".git,node_modules");
@@ -41,7 +44,7 @@ export function useScanSessions() {
   let activeClientScanId = sessionState.selectedId;
   let nextScanId = useRef(Date.now());
   let pendingPaths = useRef(new Set<string>());
-  let targetScanning = isPathScanning(scanSessions, path);
+  let targetScanning = isPathScanning(scanSessions, tryNormalizeFolderPath(path, homePath));
   let selectedSession = scanSessions.find((session) => session.clientScanId === activeClientScanId);
   let scanResult = selectedSession?.result ?? null;
   let scanStatus = selectedSession?.status ?? "idle";
@@ -63,7 +66,6 @@ export function useScanSessions() {
   let [volumesOpen, setVolumesOpen] = useState(false);
   let [treeOpen, setTreeOpen] = useState(true);
   let [reclaiming, setReclaiming] = useState(false);
-  let [homePath, setHomePath] = useState("");
   let [pathSuggestions, setPathSuggestions] = useState<string[]>([]);
   let [favorites, setFavorites] = useState(() => parseFavoritePaths(localStorage.getItem(STORAGE_KEYS.favorites)));
   let [favoriteNames, setFavoriteNames] = useState(() => parseFavoriteNames(localStorage.getItem(STORAGE_KEYS.favoriteNames)));
@@ -128,6 +130,12 @@ export function useScanSessions() {
   }, []);
 
   useEffect(() => {
+    if (!homePath) return;
+    setFavorites((previous) => [...new Set(previous.map((entry) => tryNormalizeFolderPath(entry, homePath)))]);
+    setFavoriteNames((previous) => Object.fromEntries(Object.entries(previous).map(([entry, name]) => [tryNormalizeFolderPath(entry, homePath), name])));
+  }, [homePath]);
+
+  useEffect(() => {
     let mounted = true;
     invoke<VolumeInfo[]>("list_volumes")
       .then((result) => {
@@ -180,13 +188,19 @@ export function useScanSessions() {
   }, []);
 
   async function scan(targetOverride?: string) {
-    let targetPath = (targetOverride ?? path).trim();
+    let targetPath: string;
+    try {
+      const entered = targetOverride ?? path;
+      const home = entered.trim().startsWith("~") ? homePath || await homeDir() : homePath;
+      targetPath = normalizeFolderPath(entered, home);
+    } catch (err) { setError(String(err)); return; }
     if (!targetPath) return;
     if (pendingPaths.current.has(targetPath) || isPathScanning(scanSessions, targetPath)) {
       setError(`A scan is already running for ${targetPath}`);
       return;
     }
 
+    setPath(targetPath);
     pendingPaths.current.add(targetPath);
     let clientScanId = ++nextScanId.current;
     setError("");
@@ -294,8 +308,11 @@ export function useScanSessions() {
   }
 
   function toggleFavorite() {
-    let targetPath = path.trim();
+    let targetPath: string;
+    try { targetPath = normalizeFolderPath(path, homePath); }
+    catch (err) { setError(String(err)); return; }
     if (!targetPath) return;
+    setPath(targetPath);
     setFavorites((prev) =>
       prev.includes(targetPath)
         ? prev.filter((favorite) => favorite !== targetPath)
@@ -309,6 +326,7 @@ export function useScanSessions() {
   }
 
   return {
+    favoriteTarget: tryNormalizeFolderPath(path, homePath),
     path,
     setPath,
     filterQuery,
