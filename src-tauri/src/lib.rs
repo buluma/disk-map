@@ -316,6 +316,7 @@ pub fn run() {
             actions::inspect_path,
             actions::permanently_delete_path,
             volumes::list_volumes,
+            volumes::get_volume_info,
             volumes::get_purgeable_space,
             volumes::reclaim_purgeable_space,
             terminal::terminal_open,

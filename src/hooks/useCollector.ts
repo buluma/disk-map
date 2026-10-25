@@ -10,9 +10,11 @@ import {
 } from "../utils";
 import type { CollectorAction, PathInspection } from "../types";
 
+import { runCleanup, type CleanupOutcome, type CleanupVolume } from "../cleanup";
+
 type UseCollectorArgs = {
   homePath: string;
-  onCleanup: () => Promise<void>;
+  onCleanup: (paths: string[]) => Promise<void>;
   setError: (value: string) => void;
 };
 
@@ -22,6 +24,7 @@ export function useCollector({
   setError,
 }: UseCollectorArgs) {
   let committingRef = useRef(false);
+  let [cleanupOutcome, setCleanupOutcome] = useState<CleanupOutcome | null>(null);
   let [committing, setCommitting] = useState(false);
   let [collectorItems, setCollectorItems] = useState<CollectorItem[]>([]);
   let [pendingCollectorAction, setPendingCollectorAction] =
@@ -98,42 +101,30 @@ export function useCollector({
     }
     let commandName = permanent ? "permanently_delete_path" : "move_to_trash";
 
-    let failed: string[] = [];
-    let succeeded: string[] = [];
-    for (let item of collectorRoots(inspected)) {
-      try {
-        await invoke(commandName, { path: item.path });
-        succeeded.push(item.path);
-      } catch (err) {
-        failed.push(`${item.path}: ${String(err)}`);
-      }
-    }
-
-    if (succeeded.length > 0) {
-      await onCleanup();
-      setCollectorItems((prev) =>
-        prev.filter(
-          (item) =>
-            !succeeded.some(
-              (path) =>
-                item.path === path ||
-                item.path.startsWith(`${path.replace(/\/+$/, "")}/`),
-            ),
-        ),
+    try {
+      const outcome = await runCleanup(
+        collectorRoots(inspected).map(item => item.path), action,
+        (path) => invoke(commandName, { path }),
+        (path) => invoke<CleanupVolume>("get_volume_info", { path }),
       );
+      setCleanupOutcome(outcome);
+      if (outcome.succeeded.length) {
+        setCollectorItems((previous) => previous.filter(item => !outcome.succeeded.some(path => item.path === path || item.path.startsWith(`${path.replace(/\/+$/, "")}/`))));
+        try { await onCleanup(outcome.succeeded); }
+        catch (error) { setError(`Cleanup finished, but refreshing results failed: ${String(error)}`); }
+      }
+      if (outcome.failures.length) setError(`Some items could not be ${permanent ? "permanently deleted" : "moved to Trash"}. See cleanup results for affected paths.`);
+    } finally {
+      committingRef.current = false;
+      setCommitting(false);
+      setPendingCollectorAction(null);
+      setDeleteConfirmation("");
     }
-
-    if (failed.length > 0) {
-      let actionLabel = permanent ? "permanently deleted" : "moved to Trash";
-      setError(`Some items could not be ${actionLabel}:\n${failed.join("\n")}`);
-    }
-    committingRef.current = false;
-    setCommitting(false);
-    setPendingCollectorAction(null);
-    setDeleteConfirmation("");
   }
 
   return {
+    cleanupOutcome,
+    dismissCleanupOutcome: () => setCleanupOutcome(null),
     committing,
     collectorItems,
     setCollectorItems,

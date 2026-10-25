@@ -21,6 +21,7 @@ import { ask } from "@tauri-apps/plugin-dialog";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { buildStorageColors, formatElapsed } from "./storageColors";
 import "./App.css";
+import { CleanupResult } from "./components/CleanupResult";
 import { ScanComparisonPanel } from "./components/ScanComparisonPanel";
 import { ScanCoverage } from "./components/ScanCoverage";
 import { FavoriteLocation } from "./components/FavoriteLocation";
@@ -256,6 +257,7 @@ export default function App() {
         </div>
 
         {scan.error && <p className="error">{scan.error}</p>}
+        {collector.cleanupOutcome && <CleanupResult outcome={collector.cleanupOutcome} onDismiss={collector.dismissCleanupOutcome} />}
 
         {scan.scanResult && (
           <section className="overview-metrics">
