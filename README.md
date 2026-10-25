@@ -1,6 +1,6 @@
 # Disk Map
 
-![Version](https://img.shields.io/badge/version-0.2.0-blue.svg)
+![Version](https://img.shields.io/badge/version-0.3.0-blue.svg)
 ![Tauri](https://img.shields.io/badge/Tauri-v2-orange.svg)
 [![License: GPLv3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 
@@ -119,7 +119,7 @@ No env vars are read by the app. The bundle is configured in [`src-tauri/tauri.c
 |-------|-------|
 | `productName` | `Disk Map` |
 | `identifier` | `com.shadowwalker.disk-map` |
-| `version` | `0.2.0` |
+| `version` | `0.3.0` |
 | `app.windows[0]` | `1100 × 800`, title `Disk Map` |
 | `build.devUrl` | `http://localhost:1420` |
 | `bundle.targets` | `all` |

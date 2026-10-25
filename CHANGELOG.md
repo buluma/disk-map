@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 — 2026-10-25
+
+- Add an in-app terminal with an optional root shell.
+- Upgrade frontend dependencies, TypeScript 7, and Tauri packages; pin Bun 1.4.4.
 
 - Adopt GPL-3.0-only licensing and include the license text in app bundles.
 
