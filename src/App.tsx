@@ -21,6 +21,7 @@ import { ask } from "@tauri-apps/plugin-dialog";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { buildStorageColors, formatElapsed } from "./storageColors";
 import "./App.css";
+import { ScanCoverage } from "./components/ScanCoverage";
 import { FavoriteLocation } from "./components/FavoriteLocation";
 import { favoriteLabel } from "./favorites";
 
@@ -270,6 +271,7 @@ export default function App() {
             </div>
           </section>
         )}
+        {scan.scanResult && <ScanCoverage result={scan.scanResult} />}
         {scan.scanProgress && (
           <section className="scan-progress">
             <div className="progress-head">
@@ -378,7 +380,7 @@ export default function App() {
               selectedType={scan.fileTypeFilter}
               onSelect={scan.setFileTypeFilter}
             />
-            <SkippedPathsPanel paths={scan.scanResult?.skippedPaths ?? []} />
+            <SkippedPathsPanel paths={scan.scanResult.skippedPaths} total={scan.scanResult.skipped} />
           </details>
         )}
         {terminal && (

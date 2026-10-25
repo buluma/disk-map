@@ -1312,3 +1312,8 @@ summary {
 .favorite-editor input { width: 100%; min-width: 0; box-sizing: border-box; padding: 8px; }
 .favorite-editor div { display: flex; gap: 6px; margin-top: 6px; }
 .favorite-editor button { padding: 5px 8px; font-size: 12px; }
+
+.scan-coverage { border: 1px solid #79603c; background: #282217; color: #f0d8ae; padding: 14px 16px; border-radius: 10px; margin: 16px 0; font-size: 13px; }
+.scan-coverage p { line-height: 1.5; }
+.scan-coverage code { overflow-wrap: anywhere; }
+.scan-coverage li { margin: 8px 0; }
