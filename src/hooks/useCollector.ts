@@ -16,16 +16,25 @@ type UseCollectorArgs = {
   setError: (value: string) => void;
 };
 
-export function useCollector({ homePath, onCleanup, setError }: UseCollectorArgs) {
+export function useCollector({
+  homePath,
+  onCleanup,
+  setError,
+}: UseCollectorArgs) {
   let committingRef = useRef(false);
   let [committing, setCommitting] = useState(false);
   let [collectorItems, setCollectorItems] = useState<CollectorItem[]>([]);
-  let [pendingCollectorAction, setPendingCollectorAction] = useState<CollectorAction | null>(null);
+  let [pendingCollectorAction, setPendingCollectorAction] =
+    useState<CollectorAction | null>(null);
   let [deleteConfirmation, setDeleteConfirmation] = useState("");
 
-  async function inspectCollectorItem(item: CollectorItem): Promise<CollectorItem> {
+  async function inspectCollectorItem(
+    item: CollectorItem,
+  ): Promise<CollectorItem> {
     try {
-      let inspection = await invoke<PathInspection>("inspect_path", { path: item.path });
+      let inspection = await invoke<PathInspection>("inspect_path", {
+        path: item.path,
+      });
       return {
         ...item,
         exists: inspection.exists,
@@ -45,20 +54,24 @@ export function useCollector({ homePath, onCleanup, setError }: UseCollectorArgs
       size: node.size,
       isDir: node.is_dir,
     });
-    if (!committingRef.current) setCollectorItems((prev) => addCollectorItem(prev, item));
+    if (!committingRef.current)
+      setCollectorItems((prev) => addCollectorItem(prev, item));
   }
 
   async function collectItem(item: CollectorItem) {
     if (committingRef.current) return;
     let inspected = await inspectCollectorItem(item);
-    if (!committingRef.current) setCollectorItems((prev) => addCollectorItem(prev, inspected));
+    if (!committingRef.current)
+      setCollectorItems((prev) => addCollectorItem(prev, inspected));
   }
 
   function requestCollectorCommit(action: CollectorAction) {
     if (action === "permanent") {
       let risks = collectorRisks(collectorItems, homePath);
       if (hasPermanentDeleteBlocker(risks)) {
-        setError("Permanent delete is blocked until critical or missing Collector items are removed.");
+        setError(
+          "Permanent delete is blocked until critical or missing cleanup items are removed.",
+        );
         return;
       }
     }
@@ -76,7 +89,9 @@ export function useCollector({ homePath, onCleanup, setError }: UseCollectorArgs
     setCollectorItems(inspected);
     let risks = collectorRisks(inspected, homePath);
     if (permanent && hasPermanentDeleteBlocker(risks)) {
-      setError("Permanent delete is blocked until critical or missing Collector items are removed.");
+      setError(
+        "Permanent delete is blocked until critical or missing cleanup items are removed.",
+      );
       committingRef.current = false;
       setCommitting(false);
       return;
@@ -96,7 +111,16 @@ export function useCollector({ homePath, onCleanup, setError }: UseCollectorArgs
 
     if (succeeded.length > 0) {
       await onCleanup();
-      setCollectorItems((prev) => prev.filter((item) => !succeeded.some((path) => item.path === path || item.path.startsWith(`${path.replace(/\/+$/, "")}/`))));
+      setCollectorItems((prev) =>
+        prev.filter(
+          (item) =>
+            !succeeded.some(
+              (path) =>
+                item.path === path ||
+                item.path.startsWith(`${path.replace(/\/+$/, "")}/`),
+            ),
+        ),
+      );
     }
 
     if (failed.length > 0) {

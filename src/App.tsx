@@ -1,23 +1,32 @@
 import { useScanSessions } from "./hooks/useScanSessions";
 import { useCollector } from "./hooks/useCollector";
-import { clampDepth, formatBytes, removeCollectorItem, usedPercent } from "./utils";
-import { NodeView } from "./components/NodeView";
-import { TopLargest } from "./components/TopLargest";
+import {
+  clampDepth,
+  formatBytes,
+  removeCollectorItem,
+  usedPercent,
+} from "./utils";
+import { FolderTable } from "./components/FolderTable";
+import { ItemInspector } from "./components/ItemInspector";
+import { findPathToNode } from "./utils";
+import type { DiskNode } from "./utils";
 import { GlobalLargestFiles } from "./components/GlobalLargestFiles";
 import { FileTypeBreakdown } from "./components/FileTypeBreakdown";
 import { HiddenSpacePanel } from "./components/HiddenSpacePanel";
 import { CollectorPanel } from "./components/CollectorPanel";
 import { CollectorDryRunModal } from "./components/CollectorDryRunModal";
 import { SkippedPathsPanel } from "./components/SkippedPathsPanel";
-import { ScanSessionsPanel } from "./components/ScanSessionsPanel";
 import { SunburstMap } from "./components/SunburstMap";
 import { ask } from "@tauri-apps/plugin-dialog";
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { buildStorageColors, formatElapsed } from "./storageColors";
 import "./App.css";
 
 // xterm is heavy and only needed once a terminal is opened.
 let TerminalPanel = lazy(() =>
-  import("./components/TerminalPanel").then((m) => ({ default: m.TerminalPanel })),
+  import("./components/TerminalPanel").then((m) => ({
+    default: m.TerminalPanel,
+  })),
 );
 
 export default function App() {
@@ -28,7 +37,37 @@ export default function App() {
     setError: scan.setError,
   });
   let pending = collector.pendingCollectorAction;
-  let [terminal, setTerminal] = useState<{ path: string; elevated: boolean } | null>(null);
+  let [hoveredPath, setHoveredPath] = useState<string | null>(null);
+  let colors = useMemo(
+    () =>
+      scan.scanResult
+        ? buildStorageColors(scan.scanResult.root)
+        : new Map<string, string>(),
+    [scan.scanResult],
+  );
+  let [terminal, setTerminal] = useState<{
+    path: string;
+    elevated: boolean;
+  } | null>(null);
+
+  let [selection, setSelection] = useState<{
+    root: DiskNode;
+    path: string;
+  } | null>(null);
+  // Root identity changes with a session, focus, filter, rescan or cleanup update.
+  let selectedNode =
+    selection && selection.root === scan.filteredTree
+      ? (findPathToNode(scan.filteredTree!, selection.path)?.slice(-1)[0] ??
+        null)
+      : null;
+  useEffect(() => {
+    setSelection(null);
+    setHoveredPath(null);
+  }, [scan.filteredTree, scan.activeClientScanId]);
+  function selectNode(node: DiskNode) {
+    if (scan.filteredTree)
+      setSelection({ root: scan.filteredTree, path: node.path });
+  }
 
   async function openTerminal(path: string, elevated: boolean) {
     if (elevated) {
@@ -43,290 +82,455 @@ export default function App() {
 
   return (
     <main className="app">
-      <h1>Disk Map</h1>
-      <p className="subtitle">Find, preview, and clean up local storage.</p>
-
-      <div className="toolbar">
-        <select
-          className="volume-select"
-          value={scan.path}
-          onChange={(e) => scan.setPath(e.target.value)}
-          disabled={scan.loading || scan.volumes.length === 0}
-          title="Mounted volumes"
-        >
-          <option value={scan.path}>Current path</option>
-          {scan.volumes.map((volume) => (
-            <option key={volume.path} value={volume.path}>
-              {volume.name} ({volume.path})
-            </option>
-          ))}
-        </select>
-        <input
-          value={scan.path}
-          onChange={(e) => scan.setPath(e.target.value)}
-          placeholder="/Users/yourname"
-          spellCheck={false}
-        />
-        <input
-          className="depth-input"
-          type="number"
-          min={1}
-          max={12}
-          value={scan.maxDisplayDepth}
-          onChange={(e) => {
-            let next = Number(e.target.value);
-            if (!Number.isFinite(next)) return;
-            scan.setMaxDisplayDepth(clampDepth(next));
-          }}
-          aria-label="Max display depth"
-          title="Max display depth"
-        />
-        <button onClick={scan.chooseFolder} disabled={scan.loading}>
-          Choose Folder
+      <aside className="workspace-sidebar">
+        <div className="brand">
+          ◉ <span>Disk Map</span>
+        </div>
+        <h2>Locations</h2>
+        {scan.volumes.map((volume) => (
+          <button
+            className="location"
+            key={volume.path}
+            onClick={() => scan.setPath(volume.path)}
+            title={volume.path}
+          >
+            <span>▱ {volume.name}</span>
+            <small>{formatBytes(volume.availableBytes)} free</small>
+          </button>
+        ))}
+        <button className="location" onClick={scan.chooseFolder}>
+          ＋ Choose folder…
         </button>
-        <button onClick={scan.toggleFavorite} disabled={!scan.path.trim()}>
-          {scan.favorites.includes(scan.path.trim()) ? "Unstar" : "Star"}
-        </button>
-        <button onClick={scan.refreshVolumes} disabled={scan.loading}>
-          Refresh Volumes
-        </button>
-        <button onClick={scan.cancelScan} disabled={!scan.loading}>
-          Cancel All
-        </button>
-        <button onClick={() => scan.scan()}>
-          Scan
-        </button>
-      </div>
-
-      {(scan.pathSuggestions.length > 0 || scan.favorites.length > 0) && (
-        <section className="favorites">
-          {scan.pathSuggestions.map((suggestedPath) => (
+        <h2>Favorites</h2>
+        {[...new Set([...scan.pathSuggestions, ...scan.favorites])].map(
+          (path) => (
             <button
-              key={suggestedPath}
-              className="favorite-chip"
-              onClick={() => scan.setPath(suggestedPath)}
-              title={suggestedPath}
+              key={path}
+              className="location"
+              title={path}
+              onClick={() => scan.scanFavorite(path)}
             >
-              {suggestedPath}
+              ☆ {path.split("/").filter(Boolean).pop() || "/"}
             </button>
-          ))}
-          {scan.favorites.map((favorite) => (
-            <button key={favorite} className="favorite-chip" onClick={() => scan.scanFavorite(favorite)} title={favorite}>
-              {favorite}
+          ),
+        )}
+        {!scan.favorites.length && (
+          <p className="sidebar-hint">
+            Save a location with the star beside its path.
+          </p>
+        )}
+        <h2>
+          Scan history <span>{scan.scanSessions.length}</span>
+        </h2>
+        {scan.scanSessions.map((session) => (
+          <button
+            key={session.clientScanId}
+            className={`location session-location ${session.clientScanId === scan.activeClientScanId ? "active" : ""}`}
+            aria-pressed={session.clientScanId === scan.activeClientScanId}
+            title={session.rootPath}
+            onClick={() => scan.selectSession(session.clientScanId)}
+          >
+            <span>
+              {session.rootPath.split("/").filter(Boolean).pop() || "/"}
+            </span>
+            <small>
+              {session.status} ·{" "}
+              {formatBytes(
+                session.result?.root.size ?? session.progress.bytesAccumulated,
+              )}
+            </small>
+          </button>
+        ))}
+        {!scan.scanSessions.length && (
+          <p className="sidebar-hint">Your scans will appear here.</p>
+        )}
+      </aside>
+      <div className="workspace-main">
+        <header className="workspace-header">
+          <div>
+            <h1>Storage explorer</h1>
+            <p className="subtitle">See what takes up space.</p>
+          </div>
+          <span className={`status-badge ${scan.scanStatus}`} role="status">
+            {
+              {
+                idle: "Ready to scan",
+                scanning: "Scanning…",
+                success: "Scan complete",
+                canceled: "Scan canceled",
+                error: "Scan failed",
+              }[scan.scanStatus]
+            }
+          </span>
+        </header>
+        <div className="toolbar">
+          <input
+            value={scan.path}
+            onChange={(e) => scan.setPath(e.target.value)}
+            aria-label="Folder path"
+            placeholder="/Users/yourname"
+            spellCheck={false}
+          />
+          <button
+            className="action-btn"
+            onClick={scan.chooseFolder}
+            disabled={scan.loading}
+          >
+            Choose Folder
+          </button>
+          <button
+            className="action-btn favorite-toggle"
+            aria-label={
+              scan.favorites.includes(scan.path.trim())
+                ? "Remove favorite"
+                : "Save favorite"
+            }
+            aria-pressed={scan.favorites.includes(scan.path.trim())}
+            onClick={scan.toggleFavorite}
+            disabled={!scan.path.trim()}
+          >
+            {scan.favorites.includes(scan.path.trim()) ? "★" : "☆"}
+          </button>
+          {scan.loading && (
+            <button onClick={scan.cancelScan}>Cancel scans</button>
+          )}
+          <button onClick={() => scan.scan()} disabled={!scan.path.trim()}>
+            Scan
+          </button>
+        </div>
+
+        <details className="scan-options">
+          <summary>Scan options</summary>
+          <div className="scan-options-body">
+            <label>
+              Display depth{" "}
+              <input
+                className="depth-input"
+                type="number"
+                min={1}
+                max={12}
+                value={scan.maxDisplayDepth}
+                onChange={(e) => {
+                  let next = Number(e.target.value);
+                  if (!Number.isFinite(next)) return;
+                  scan.setMaxDisplayDepth(clampDepth(next));
+                }}
+                aria-label="Max display depth"
+                title="Max display depth"
+              />
+            </label>
+            <label>
+              Exclude patterns
+              <input
+                value={scan.excludeInput}
+                onChange={(e) => scan.setExcludeInput(e.target.value)}
+                placeholder=".git,node_modules"
+              />
+            </label>
+            <button
+              className="action-btn"
+              onClick={scan.refreshVolumes}
+              disabled={scan.loading}
+            >
+              Refresh volumes
             </button>
-          ))}
-        </section>
-      )}
-
-      <p className="scan-status">
-        Status:{" "}
-        {scan.scanStatus === "idle" && "Idle"}
-        {scan.scanStatus === "scanning" && "Scanning"}
-        {scan.scanStatus === "success" && "Completed"}
-        {scan.scanStatus === "canceled" && "Canceled"}
-        {scan.scanStatus === "error" && "Error"}
-      </p>
-
-      <div className="toolbar">
-        <input
-          value={scan.filterQuery}
-          onChange={(e) => scan.setFilterQuery(e.target.value)}
-          placeholder="Filter by file/folder name or path"
-          spellCheck={false}
-          disabled={!scan.currentRoot}
-        />
-      </div>
-
-      <div className="toolbar">
-        <input
-          value={scan.excludeInput}
-          onChange={(e) => scan.setExcludeInput(e.target.value)}
-          placeholder="Exclude patterns (comma-separated), e.g. .git,node_modules,Library"
-          spellCheck={false}
-        />
-      </div>
-
-      {scan.error && <p className="error">{scan.error}</p>}
-
-      {scan.scanResult && (
-        <section className="scan-metrics">
-          <span>Logical size: {formatBytes(scan.scanResult.root.size)}</span>
-          <span>Allocated: {scan.scanResult.allocatedBytes == null ? "Unavailable" : formatBytes(scan.scanResult.allocatedBytes)}</span>
-          <span>Hard-link duplicates: {scan.scanResult.hardLinkDuplicates ?? 0}</span>
-          <span>Nodes: {scan.scanResult.nodes}</span>
-          <span>Files: {scan.scanResult.files}</span>
-          <span>Dirs: {scan.scanResult.dirs}</span>
-          <span>Skipped: {scan.scanResult.skipped}</span>
-          <span>Permission denied: {scan.scanResult.permissionDenied}</span>
-          <span>Errors: {scan.scanResult.errors}</span>
-          <span>Elapsed: {scan.scanResult.elapsedMs} ms</span>
-        </section>
-      )}
-      {scan.scanProgress && (
-        <section className="scan-progress">
-          <div className="progress-head">
-            <strong>Live Scan Progress</strong>
-            <span>{scan.scanProgress.elapsedMs} ms</span>
           </div>
-          <div className="progress-grid">
-            <span>Entries: {scan.scanProgress.entriesScanned}</span>
-            <span>Dirs: {scan.scanProgress.dirsScanned}</span>
-            <span>Bytes: {formatBytes(scan.scanProgress.bytesAccumulated)}</span>
-          </div>
-        </section>
-      )}
-      <ScanSessionsPanel sessions={scan.scanSessions} selectedId={scan.activeClientScanId} onSelect={scan.selectSession} />
-      {scan.resultStale && <p role="status">These results predate cleanup. Rescan this folder to refresh sizes and analytics. <button onClick={() => scan.scan(scan.scanResult?.root.path)}>Rescan</button></p>}
-      <CollectorPanel
-        busy={collector.committing}
-        items={collector.collectorItems}
-        onRemove={(targetPath) => collector.setCollectorItems((prev) => removeCollectorItem(prev, targetPath))}
-        onClear={() => collector.setCollectorItems([])}
-        onMoveToTrash={() => collector.requestCollectorCommit("trash")}
-        onPermanentDelete={() => collector.requestCollectorCommit("permanent")}
-        homePath={scan.homePath}
-      />
-      {pending && (
-        <CollectorDryRunModal
-          busy={collector.committing}
-          action={pending}
-          items={collector.collectorItems}
-          homePath={scan.homePath}
-          deleteConfirmation={collector.deleteConfirmation}
-          onDeleteConfirmationChange={collector.setDeleteConfirmation}
-          onCancel={() => {
-            collector.setPendingCollectorAction(null);
-            collector.setDeleteConfirmation("");
-          }}
-          onConfirm={() => collector.commitCollector(pending)}
-        />
-      )}
-      {scan.scanResult && (
-        <HiddenSpacePanel result={scan.scanResult} reclaiming={scan.reclaiming} onReclaim={scan.reclaimPurgeable} />
-      )}
+        </details>
+        <div className="toolbar">
+          <input
+            value={scan.filterQuery}
+            onChange={(e) => scan.setFilterQuery(e.target.value)}
+            aria-label="Filter files and folders"
+            placeholder="Search files and folders…"
+            spellCheck={false}
+            disabled={!scan.currentRoot}
+          />
+        </div>
 
-      {scan.filteredTree && (
-        <>
-          {scan.focusChain && scan.focusChain.length > 0 && (
-            <section className="breadcrumbs">
-              {scan.focusChain.map((node, index) => (
-                <button
-                  key={node.path}
-                  onClick={() => scan.setFocusedPath(node.path)}
-                  className={index === scan.focusChain!.length - 1 ? "crumb active" : "crumb"}
-                  title={node.path}
-                >
-                  {node.name || "/"}
-                </button>
-              ))}
+        {scan.error && <p className="error">{scan.error}</p>}
+
+        {scan.scanResult && (
+          <section className="overview-metrics">
+            <div>
+              <strong>
+                {formatBytes(
+                  scan.currentRoot?.size ?? scan.scanResult.root.size,
+                )}
+              </strong>
+              <span>Folder size</span>
+            </div>
+            <div>
+              <strong>{scan.scanResult.files.toLocaleString()}</strong>
+              <span>Files in scan</span>
+            </div>
+            <div>
+              <strong>{formatElapsed(scan.scanResult.elapsedMs)}</strong>
+              <span>Scan time</span>
+            </div>
+          </section>
+        )}
+        {scan.scanProgress && (
+          <section className="scan-progress">
+            <div className="progress-head">
+              <strong>Live Scan Progress</strong>
+              <span>{formatElapsed(scan.scanProgress.elapsedMs)}</span>
+            </div>
+            <div className="progress-grid">
+              <span>Entries: {scan.scanProgress.entriesScanned}</span>
+              <span>Dirs: {scan.scanProgress.dirsScanned}</span>
+              <span>
+                Bytes: {formatBytes(scan.scanProgress.bytesAccumulated)}
+              </span>
+            </div>
+          </section>
+        )}
+
+        {scan.resultStale && (
+          <p role="status">
+            These results predate cleanup. Rescan this folder to refresh sizes
+            and analytics.{" "}
+            <button onClick={() => scan.scan(scan.scanResult?.root.path)}>
+              Rescan
+            </button>
+          </p>
+        )}
+        {pending && (
+          <CollectorDryRunModal
+            busy={collector.committing}
+            action={pending}
+            items={collector.collectorItems}
+            homePath={scan.homePath}
+            deleteConfirmation={collector.deleteConfirmation}
+            onDeleteConfirmationChange={collector.setDeleteConfirmation}
+            onCancel={() => {
+              collector.setPendingCollectorAction(null);
+              collector.setDeleteConfirmation("");
+            }}
+            onConfirm={() => collector.commitCollector(pending)}
+          />
+        )}
+        {scan.filteredTree && (
+          <>
+            {scan.focusChain && scan.focusChain.length > 0 && (
+              <section className="breadcrumbs">
+                {scan.focusChain.map((node, index) => (
+                  <button
+                    key={node.path}
+                    onClick={() => scan.setFocusedPath(node.path)}
+                    className={
+                      index === scan.focusChain!.length - 1
+                        ? "crumb active"
+                        : "crumb"
+                    }
+                    title={node.path}
+                  >
+                    {node.name || "/"}
+                  </button>
+                ))}
+              </section>
+            )}
+            <div className="explorer-workspace">
+              <SunburstMap
+                key={scan.filteredTree.path}
+                root={scan.filteredTree}
+                onFocusDirectory={scan.onFocusDirectory}
+                onSelect={selectNode}
+                selectedPath={selectedNode?.path}
+                colors={colors}
+                hoveredPath={hoveredPath}
+                onHover={setHoveredPath}
+              />
+              <FolderTable
+                key={`${scan.activeClientScanId}:${scan.filteredTree.path}`}
+                root={scan.filteredTree}
+                selectedPath={selectedNode?.path}
+                colors={colors}
+                hoveredPath={hoveredPath}
+                onHover={setHoveredPath}
+                onSelect={selectNode}
+                onFocusDirectory={scan.onFocusDirectory}
+              />
+            </div>
+            <ItemInspector
+              node={selectedNode}
+              total={scan.scanResult?.root.size ?? 0}
+              onReveal={scan.revealInFinder}
+              onPreview={scan.previewPath}
+              onOpen={scan.openPath}
+              onCollect={collector.collectNode}
+              onFocusDirectory={scan.onFocusDirectory}
+              onTerminal={openTerminal}
+            />
+          </>
+        )}
+
+        {scan.scanResult && (
+          <details className="secondary-analysis">
+            <summary>File types & skipped paths</summary>
+            {scan.fileTypeFilter && (
+              <p className="scan-status">
+                File type filter: {scan.fileTypeFilter}
+              </p>
+            )}
+            <FileTypeBreakdown
+              fileTypes={scan.scanResult?.fileTypes ?? []}
+              selectedType={scan.fileTypeFilter}
+              onSelect={scan.setFileTypeFilter}
+            />
+            <SkippedPathsPanel paths={scan.scanResult?.skippedPaths ?? []} />
+          </details>
+        )}
+        {terminal && (
+          <Suspense fallback={<p role="status">Loading terminal…</p>}>
+            <TerminalPanel
+              path={terminal.path}
+              elevated={terminal.elevated}
+              onClose={() => setTerminal(null)}
+              onError={scan.setError}
+            />
+          </Suspense>
+        )}
+
+        {scan.currentRoot && !scan.filteredTree && (
+          <p className="empty">
+            No results match the current filters.{" "}
+            <button
+              className="action-btn"
+              onClick={() => {
+                scan.setFilterQuery("");
+                scan.setFileTypeFilter(null);
+              }}
+            >
+              Clear filters
+            </button>
+          </p>
+        )}
+
+        <details className="secondary-analysis">
+          <summary>Scan details & volume information</summary>
+          {scan.scanResult && (
+            <section className="scan-metrics">
+              <span>
+                Logical size: {formatBytes(scan.scanResult.root.size)}
+              </span>
+              <span>
+                Allocated:{" "}
+                {scan.scanResult.allocatedBytes == null
+                  ? "Unavailable"
+                  : formatBytes(scan.scanResult.allocatedBytes)}
+              </span>
+              <span>
+                Hard-link duplicates: {scan.scanResult.hardLinkDuplicates ?? 0}
+              </span>
+              <span>Nodes: {scan.scanResult.nodes}</span>
+              <span>Files: {scan.scanResult.files}</span>
+              <span>Dirs: {scan.scanResult.dirs}</span>
+              <span>Skipped: {scan.scanResult.skipped}</span>
+              <span>Permission denied: {scan.scanResult.permissionDenied}</span>
+              <span>Errors: {scan.scanResult.errors}</span>
+              <span>Elapsed: {formatElapsed(scan.scanResult.elapsedMs)}</span>
             </section>
           )}
-          <SunburstMap root={scan.filteredTree} onFocusDirectory={scan.onFocusDirectory} />
-          {scan.fileTypeFilter && (
-            <p className="scan-status">File type filter: {scan.fileTypeFilter}</p>
+          {scan.scanResult && (
+            <HiddenSpacePanel
+              result={scan.scanResult}
+              reclaiming={scan.reclaiming}
+              onReclaim={scan.reclaimPurgeable}
+            />
           )}
-          <FileTypeBreakdown
-            fileTypes={scan.scanResult?.fileTypes ?? []}
-            selectedType={scan.fileTypeFilter}
-            onSelect={scan.setFileTypeFilter}
-          />
-          <SkippedPathsPanel paths={scan.scanResult?.skippedPaths ?? []} />
-          <TopLargest
-            root={scan.filteredTree}
+
+          <GlobalLargestFiles
+            files={scan.scanResult?.largestFiles ?? []}
             onFocusDirectory={scan.onFocusDirectory}
             onReveal={scan.revealInFinder}
             onPreview={scan.previewPath}
             onOpen={scan.openPath}
-            onCollect={collector.collectNode}
+            onCollect={collector.collectItem}
           />
-          <section className="summary">
-            <div className="summary-head">
-              <h2>Tree Results</h2>
-              <button className="collapse-btn" onClick={() => scan.setTreeOpen((v) => !v)}>
-                {scan.treeOpen ? "Collapse" : "Expand"}
-              </button>
-            </div>
-            {scan.treeOpen && (
-              <section className="results">
-                <NodeView
-                  node={scan.filteredTree}
-                  filterQuery={scan.filterQuery}
-                  onFocusDirectory={scan.onFocusDirectory}
-                  onReveal={scan.revealInFinder}
-                  onPreview={scan.previewPath}
-                  onOpen={scan.openPath}
-                  onCollect={collector.collectNode}
-                  onTerminal={openTerminal}
-                />
-              </section>
-            )}
-          </section>
-        </>
-      )}
 
-      {terminal && (
-        <Suspense fallback={<p role="status">Loading terminal…</p>}>
-          <TerminalPanel
-            path={terminal.path}
-            elevated={terminal.elevated}
-            onClose={() => setTerminal(null)}
-            onError={scan.setError}
-          />
-        </Suspense>
-      )}
-
-      {scan.currentRoot && !scan.filteredTree && (
-        <p className="empty">No results for "{scan.filterQuery}".</p>
-      )}
-
-      <GlobalLargestFiles
-        files={scan.scanResult?.largestFiles ?? []}
-        onFocusDirectory={scan.onFocusDirectory}
-        onReveal={scan.revealInFinder}
-        onPreview={scan.previewPath}
-        onOpen={scan.openPath}
-        onCollect={collector.collectItem}
-      />
-
-      {scan.volumes.length > 0 && (
-        <section className="summary">
-          <div className="summary-head">
-            <h2>Mounted Volumes</h2>
-            <button className="collapse-btn" onClick={() => scan.setVolumesOpen((v) => !v)}>
-              {scan.volumesOpen ? "Collapse" : `Expand (${scan.volumes.length})`}
-            </button>
-          </div>
-          {scan.volumesOpen && (
-            <div className="summary-list">
-              {scan.volumes.map((volume) => (
-                <div className="summary-row" key={volume.path}>
-                  <span className="type-pill dir">VOL</span>
-                  <button className="summary-link" onClick={() => scan.setPath(volume.path)} title={volume.path}>
-                    {volume.name}
-                  </button>
-                  <span className="size">
-                    Used: {usedPercent(volume.totalBytes, volume.usedBytes).toFixed(1)}%
-                  </span>
-                  <span className="size">
-                    Free:{" "}
-                    {formatBytes(volume.availableBytes)}
-                  </span>
-                  <span className="size">
-                    Including purgeable: {formatBytes(volume.availableIncludingPurgeableBytes)}
-                  </span>
-                  <span className="size">
-                    Purgeable:{" "}
-                    {volume.purgeableBytes === undefined || volume.purgeableBytes === null
-                      ? "Unavailable"
-                      : formatBytes(volume.purgeableBytes)}
-                  </span>
-                  <span className="size">Total: {formatBytes(volume.totalBytes)}</span>
+          {scan.volumes.length > 0 && (
+            <section className="summary">
+              <div className="summary-head">
+                <h2>Mounted Volumes</h2>
+                <button
+                  className="collapse-btn"
+                  onClick={() => scan.setVolumesOpen((v) => !v)}
+                >
+                  {scan.volumesOpen
+                    ? "Collapse"
+                    : `Expand (${scan.volumes.length})`}
+                </button>
+              </div>
+              {scan.volumesOpen && (
+                <div className="summary-list">
+                  {scan.volumes.map((volume) => (
+                    <div className="summary-row" key={volume.path}>
+                      <span className="type-pill dir">VOL</span>
+                      <button
+                        className="summary-link"
+                        onClick={() => scan.setPath(volume.path)}
+                        title={volume.path}
+                      >
+                        {volume.name}
+                      </button>
+                      <span className="size">
+                        Used:{" "}
+                        {usedPercent(
+                          volume.totalBytes,
+                          volume.usedBytes,
+                        ).toFixed(1)}
+                        %
+                      </span>
+                      <span className="size">
+                        Free: {formatBytes(volume.availableBytes)}
+                      </span>
+                      <span className="size">
+                        Including purgeable:{" "}
+                        {formatBytes(volume.availableIncludingPurgeableBytes)}
+                      </span>
+                      <span className="size">
+                        Purgeable:{" "}
+                        {volume.purgeableBytes === undefined ||
+                        volume.purgeableBytes === null
+                          ? "Unavailable"
+                          : formatBytes(volume.purgeableBytes)}
+                      </span>
+                      <span className="size">
+                        Total: {formatBytes(volume.totalBytes)}
+                      </span>
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
+              )}
+            </section>
           )}
-        </section>
-      )}
+        </details>
+        <CollectorPanel
+          busy={collector.committing}
+          items={collector.collectorItems}
+          onRemove={(targetPath) =>
+            collector.setCollectorItems((prev) =>
+              removeCollectorItem(prev, targetPath),
+            )
+          }
+          onClear={() => collector.setCollectorItems([])}
+          onMoveToTrash={() => collector.requestCollectorCommit("trash")}
+          onPermanentDelete={() =>
+            collector.requestCollectorCommit("permanent")
+          }
+          homePath={scan.homePath}
+        />
+        {!scan.currentRoot && !scan.loading && (
+          <section className="welcome-state">
+            <span>◉</span>
+            <h2>Your storage, at a glance.</h2>
+            <p>
+              Choose a folder or a volume, then scan to explore its contents.
+            </p>
+            <button onClick={scan.chooseFolder}>Choose folder…</button>
+          </section>
+        )}
+      </div>
     </main>
   );
 }

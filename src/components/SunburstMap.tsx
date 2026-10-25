@@ -9,7 +9,12 @@ type SunburstSegment = {
   parentSize: number;
 };
 
-function polarToCartesian(cx: number, cy: number, radius: number, angle: number) {
+function polarToCartesian(
+  cx: number,
+  cy: number,
+  radius: number,
+  angle: number,
+) {
   return {
     x: cx + radius * Math.cos(angle),
     y: cy + radius * Math.sin(angle),
@@ -46,7 +51,12 @@ function buildSunburstSegments(
 ): SunburstSegment[] {
   let segments: SunburstSegment[] = [];
 
-  function walk(node: DiskNode, depth: number, startAngle: number, endAngle: number) {
+  function walk(
+    node: DiskNode,
+    depth: number,
+    startAngle: number,
+    endAngle: number,
+  ) {
     if (depth > maxDepth || !node.children.length || node.size <= 0) {
       return;
     }
@@ -76,44 +86,71 @@ function buildSunburstSegments(
   return segments;
 }
 
-function segmentColor(depth: number, index: number) {
-  let hue = (index * 37 + depth * 29) % 360;
-  let saturation = 60 - Math.min(depth * 4, 20);
-  let lightness = 50 - Math.min(depth * 3, 14);
-  return `hsl(${hue} ${saturation}% ${lightness}%)`;
-}
-
 export function SunburstMap({
   root,
   onFocusDirectory,
+  onSelect,
+  selectedPath,
+  colors,
+  hoveredPath,
+  onHover,
 }: {
   root: DiskNode;
   onFocusDirectory: (path: string) => void;
+  onSelect?: (node: DiskNode) => void;
+  selectedPath?: string;
+  colors: Map<string, string>;
+  hoveredPath: string | null;
+  onHover: (path: string | null) => void;
 }) {
   let [hovered, setHovered] = useState<SunburstSegment | null>(null);
   let size = 560;
   let cx = size / 2;
   let cy = size / 2;
   let core = 56;
-  let ring = (size / 2 - core - 12) / 7;
   let segments = useMemo(
     () => buildSunburstSegments(root, 7, Math.max(root.size * 0.001, 1)),
     [root],
   );
 
+  let visibleDepth = Math.max(1, ...segments.map((segment) => segment.depth));
+  let ring = (size / 2 - core - 12) / visibleDepth;
+
   return (
     <section className="sunburst-card">
       <div className="summary-head">
         <h2>Disk Map</h2>
-        <span>Click a directory segment to focus</span>
+        <span>Select a segment · double-click to focus</span>
       </div>
       <div className="sunburst-wrap">
-        <svg viewBox={`0 0 ${size} ${size}`} className="sunburst" role="group" aria-label="Disk usage sunburst">
-          <circle cx={cx} cy={cy} r={core - 10} fill="#0f1626" stroke="#243253" strokeWidth="1" />
-          <text x={cx} y={cy - 6} textAnchor="middle" className="sunburst-label-main">
+        <svg
+          viewBox={`0 0 ${size} ${size}`}
+          className="sunburst"
+          role="group"
+          aria-label="Disk usage sunburst"
+        >
+          <circle
+            cx={cx}
+            cy={cy}
+            r={core - 10}
+            fill="#0f1626"
+            stroke="#243253"
+            strokeWidth="1"
+          />
+          <text
+            x={cx}
+            y={cy - 6}
+            textAnchor="middle"
+            className="sunburst-label-main"
+          >
             {root.name || "/"}
           </text>
-          <text x={cx} y={cy + 14} textAnchor="middle" className="sunburst-label-sub">
+          <text
+            x={cx}
+            y={cy + 14}
+            textAnchor="middle"
+            className="sunburst-label-sub"
+          >
             {formatBytes(root.size)}
           </text>
           {segments.map((segment, index) => {
@@ -127,28 +164,50 @@ export function SunburstMap({
               segment.startAngle,
               segment.endAngle,
             );
-            let clickable = segment.node.is_dir;
+            let clickable = Boolean(onSelect) || segment.node.is_dir;
             return (
               <path
                 key={`${segment.node.path}-${index}`}
                 d={path}
-                fill={segmentColor(segment.depth, index)}
-                className={`sunburst-segment ${clickable ? "clickable" : ""}`}
+                fill={colors.get(segment.node.path) ?? "#8299ce"}
+                className={`sunburst-segment ${clickable ? "clickable" : ""} ${selectedPath === segment.node.path ? "selected" : ""} ${hoveredPath === segment.node.path ? "linked-hover" : ""}`}
                 tabIndex={0}
                 role={clickable ? "button" : "img"}
-                aria-label={`${segment.node.path}: ${formatBytes(segment.node.size)}${clickable ? ", focus directory" : ""}`}
-                onFocus={() => setHovered(segment)}
-                onBlur={() => setHovered(null)}
+                aria-label={`${segment.node.path}: ${formatBytes(segment.node.size)}${clickable ? ", select item" : ""}`}
+                onFocus={() => {
+                  setHovered(segment);
+                  onHover(segment.node.path);
+                }}
+                onBlur={() => {
+                  setHovered(null);
+                  onHover(null);
+                }}
                 onKeyDown={(event) => {
-                  if (clickable && (event.key === "Enter" || event.key === " ")) {
+                  if (
+                    clickable &&
+                    (event.key === "Enter" || event.key === " ")
+                  ) {
                     event.preventDefault();
-                    onFocusDirectory(segment.node.path);
+                    if (onSelect) onSelect(segment.node);
+                    else if (segment.node.is_dir)
+                      onFocusDirectory(segment.node.path);
                   }
                 }}
-                onMouseEnter={() => setHovered(segment)}
-                onMouseLeave={() => setHovered(null)}
+                onMouseEnter={() => {
+                  setHovered(segment);
+                  onHover(segment.node.path);
+                }}
+                onMouseLeave={() => {
+                  setHovered(null);
+                  onHover(null);
+                }}
+                onDoubleClick={() => {
+                  if (segment.node.is_dir) onFocusDirectory(segment.node.path);
+                }}
                 onClick={() => {
-                  if (clickable) onFocusDirectory(segment.node.path);
+                  if (onSelect) onSelect(segment.node);
+                  else if (segment.node.is_dir)
+                    onFocusDirectory(segment.node.path);
                 }}
               />
             );
@@ -159,8 +218,13 @@ export function SunburstMap({
             <>
               <div className="tooltip-title">{hovered.node.path}</div>
               <div>{formatBytes(hovered.node.size)}</div>
-              <div>{((hovered.node.size / root.size) * 100).toFixed(2)}% of total</div>
-              <div>{((hovered.node.size / hovered.parentSize) * 100).toFixed(2)}% of parent</div>
+              <div>
+                {((hovered.node.size / root.size) * 100).toFixed(2)}% of total
+              </div>
+              <div>
+                {((hovered.node.size / hovered.parentSize) * 100).toFixed(2)}%
+                of parent
+              </div>
             </>
           ) : (
             <div>Hover segments for details</div>

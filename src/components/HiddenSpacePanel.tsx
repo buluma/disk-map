@@ -12,7 +12,14 @@ export function HiddenSpacePanel({
 }) {
   let otherHidden = otherHiddenBytes(result.hiddenBytes, result.purgeableBytes);
 
-  if (result.hiddenBytes === undefined && result.purgeableBytes === undefined) return null;
+  if (result.hiddenBytes == null && result.purgeableBytes == null) {
+    return (
+      <p className="estimate-note">
+        Volume estimates are unavailable for this scan. Scan a volume root to
+        estimate unattributed usage.
+      </p>
+    );
+  }
 
   return (
     <section className="summary">
@@ -21,36 +28,44 @@ export function HiddenSpacePanel({
         <button
           className="collapse-btn"
           onClick={onReclaim}
-          disabled={reclaiming || !result.purgeableBytes || result.purgeableBytes <= 0}
+          disabled={
+            reclaiming || !result.purgeableBytes || result.purgeableBytes <= 0
+          }
         >
           {reclaiming ? "Reclaiming..." : "Reclaim Purgeable"}
         </button>
       </div>
-      <p className="scan-status">Purgeable space is volume-wide. Unattributed usage is estimated only for volume-root scans; snapshots, filesystem metadata, compression, and shared blocks can affect it.</p>
+      <p className="scan-status">
+        Purgeable space is volume-wide. Unattributed usage is estimated only for
+        volume-root scans; snapshots, filesystem metadata, compression, and
+        shared blocks can affect it.
+      </p>
       <div className="summary-list">
-        <div className="summary-row">
-          <span className="type-pill dir">HID</span>
-          <span className="summary-name">Unattributed volume usage (estimate)</span>
-          <span className="size">
-            {result.hiddenBytes === undefined || result.hiddenBytes === null
-              ? "Unavailable"
-              : formatBytes(result.hiddenBytes)}
-          </span>
-        </div>
-        <div className="summary-row">
-          <span className="type-pill file">PUR</span>
-          <span className="summary-name">Purgeable space</span>
-          <span className="size">
-            {result.purgeableBytes === undefined || result.purgeableBytes === null
-              ? "Unavailable"
-              : formatBytes(result.purgeableBytes)}
-          </span>
-        </div>
-        <div className="summary-row">
-          <span className="type-pill file">OTH</span>
-          <span className="summary-name">Other unattributed usage (estimate)</span>
-          <span className="size">{otherHidden === null ? "Unavailable" : formatBytes(otherHidden)}</span>
-        </div>
+        {result.hiddenBytes != null && (
+          <div className="summary-row">
+            <span className="type-pill dir">HID</span>
+            <span className="summary-name">
+              Unattributed volume usage (estimate)
+            </span>
+            <span className="size">{formatBytes(result.hiddenBytes)}</span>
+          </div>
+        )}
+        {result.purgeableBytes != null && (
+          <div className="summary-row">
+            <span className="type-pill file">PUR</span>
+            <span className="summary-name">Purgeable space</span>
+            <span className="size">{formatBytes(result.purgeableBytes)}</span>
+          </div>
+        )}
+        {otherHidden != null && (
+          <div className="summary-row">
+            <span className="type-pill file">OTH</span>
+            <span className="summary-name">
+              Other unattributed usage (estimate)
+            </span>
+            <span className="size">{formatBytes(otherHidden)}</span>
+          </div>
+        )}
       </div>
     </section>
   );
