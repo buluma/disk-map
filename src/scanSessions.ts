@@ -47,3 +47,7 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
     return { ...session, status: action.error.includes("Scan canceled") ? "canceled" : "error", error: action.error };
   }) };
 }
+
+export function isPathScanning(sessions: ScanSession[], path: string): boolean {
+  return sessions.some((session) => session.rootPath === path.trim() && session.status === "scanning");
+}

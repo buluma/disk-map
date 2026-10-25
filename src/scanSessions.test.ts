@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { initialSessionState, sessionReducer } from "./scanSessions";
+import { initialSessionState, isPathScanning, sessionReducer } from "./scanSessions";
 import type { ScanResult } from "./types";
 
 const result: ScanResult = {
@@ -47,5 +47,24 @@ describe("scan sessions", () => {
     state = sessionReducer(state, start(9));
     expect(state.sessions.filter((session) => session.status === "scanning").map((session) => session.clientScanId)).toEqual([9, 1]);
     expect(state.sessions.filter((session) => session.status !== "scanning")).toHaveLength(5);
+  });
+});
+
+describe("active scan target", () => {
+  it("blocks the active target while allowing a different folder", () => {
+    const state = sessionReducer(initialSessionState, start(1, "/cache"));
+    expect(isPathScanning(state.sessions, " /cache ")).toBe(true);
+    expect(isPathScanning(state.sessions, "/other")).toBe(false);
+    expect(isPathScanning(state.sessions, "")).toBe(false);
+  });
+  it("allows rescanning after success, cancellation or failure", () => {
+    const state = sessionReducer(initialSessionState, start(1, "/cache"));
+    for (const action of [
+      { type: "complete" as const, id: 1, result },
+      { type: "cancel" as const },
+      { type: "fail" as const, id: 1, error: "failed" },
+    ]) {
+      expect(isPathScanning(sessionReducer(state, action).sessions, "/cache")).toBe(false);
+    }
   });
 });

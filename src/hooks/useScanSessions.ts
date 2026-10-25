@@ -16,7 +16,7 @@ import type {
   VolumeInfo,
 } from "../types";
 
-import { initialSessionState, sessionReducer } from "../scanSessions";
+import { initialSessionState, isPathScanning, sessionReducer } from "../scanSessions";
 
 const STORAGE_KEYS = {
   path: "disk-map:path",
@@ -37,6 +37,8 @@ export function useScanSessions() {
   let scanSessions = sessionState.sessions;
   let activeClientScanId = sessionState.selectedId;
   let nextScanId = useRef(Date.now());
+  let pendingPaths = useRef(new Set<string>());
+  let targetScanning = isPathScanning(scanSessions, path);
   let selectedSession = scanSessions.find((session) => session.clientScanId === activeClientScanId);
   let scanResult = selectedSession?.result ?? null;
   let scanStatus = selectedSession?.status ?? "idle";
@@ -182,11 +184,12 @@ export function useScanSessions() {
   async function scan(targetOverride?: string) {
     let targetPath = (targetOverride ?? path).trim();
     if (!targetPath) return;
-    if (scanSessions.some((session) => session.rootPath === targetPath && session.status === "scanning")) {
+    if (pendingPaths.current.has(targetPath) || isPathScanning(scanSessions, targetPath)) {
       setError(`A scan is already running for ${targetPath}`);
       return;
     }
 
+    pendingPaths.current.add(targetPath);
     let clientScanId = ++nextScanId.current;
     setError("");
     setFocusedPath(null);
@@ -203,6 +206,8 @@ export function useScanSessions() {
       dispatch({ type: "complete", id: clientScanId, result });
     } catch (err) {
       dispatch({ type: "fail", id: clientScanId, error: String(err) });
+    } finally {
+      pendingPaths.current.delete(targetPath);
     }
   }
 
@@ -319,6 +324,7 @@ export function useScanSessions() {
     focusedPath,
     setFocusedPath,
     loading,
+    targetScanning,
     error: error || selectedSession?.error || "",
     setError,
     scanStatus,

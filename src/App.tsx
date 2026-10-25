@@ -194,8 +194,8 @@ export default function App() {
           {scan.loading && (
             <button onClick={scan.cancelScan}>Cancel scans</button>
           )}
-          <button onClick={() => scan.scan()} disabled={!scan.path.trim()}>
-            Scan
+          <button onClick={() => scan.scan()} disabled={!scan.path.trim() || scan.targetScanning}>
+            {scan.targetScanning ? "Scanning…" : "Scan"}
           </button>
         </div>
 
