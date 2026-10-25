@@ -1,7 +1,14 @@
+import type { FavoriteScan } from "../favorites";
+import { formatBytes } from "../utils";
 import { useState } from "react";
 
-export function FavoriteLocation({ path, label, onScan, onRename }: {
+export function FavoriteLocation({ path, label, onScan, onRename, onRemove, onMove, first, last, scan }: {
   path: string;
+  scan?: FavoriteScan;
+  first: boolean;
+  last: boolean;
+  onRemove: () => void;
+  onMove: (direction: -1 | 1) => void;
   label: string;
   onScan: () => void;
   onRename: (name: string) => void;
@@ -24,9 +31,20 @@ export function FavoriteLocation({ path, label, onScan, onRename }: {
     </form>
   ) : (
     <div className="favorite-location">
-      <button className="location" title={path} onClick={onScan}>☆ {label}</button>
+      <button className="location" title={path} onClick={onScan}>
+        <span>☆ {label}</span>
+        <small>{scan ? `${formatBytes(scan.bytes)}${scan.partial ? " · partial" : ""} · ${new Date(scan.scannedAt).toLocaleString()}` : "Not scanned yet"}</small>
+      </button>
+      <details className="favorite-menu">
+        <summary aria-label={`Manage ${label}`} title={`Manage ${label}`}>⋯</summary>
+        <div>
       <button className="favorite-rename" aria-label={`Rename ${label}`} title={`Rename ${label}`}
         onClick={() => { setName(label); setEditing(true); }}>Rename</button>
+          <button disabled={first} onClick={() => onMove(-1)}>Move up</button>
+          <button disabled={last} onClick={() => onMove(1)}>Move down</button>
+          <button onClick={onRemove}>Remove favorite</button>
+        </div>
+      </details>
     </div>
   );
 }

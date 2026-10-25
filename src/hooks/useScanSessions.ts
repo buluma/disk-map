@@ -18,7 +18,7 @@ import type {
 
 import { initialSessionState, isPathScanning, sessionReducer } from "../scanSessions";
 
-import { parseFavoriteNames, parseFavoritePaths, renameFavorite } from "../favorites";
+import { moveFavorite, parseFavoriteNames, parseFavoritePaths, parseFavoriteScans, renameFavorite } from "../favorites";
 
 import { normalizeFolderPath, tryNormalizeFolderPath } from "../folderPaths";
 
@@ -29,6 +29,7 @@ const STORAGE_KEYS = {
   excludes: "disk-map:excludes",
   favorites: "disk-map:favorites",
   favoriteNames: "disk-map:favorite-names",
+  favoriteScans: "disk-map:favorite-scans",
 } as const;
 
 export function useScanSessions() {
@@ -68,6 +69,7 @@ export function useScanSessions() {
   let [reclaiming, setReclaiming] = useState(false);
   let [pathSuggestions, setPathSuggestions] = useState<string[]>([]);
   let [favorites, setFavorites] = useState(() => parseFavoritePaths(localStorage.getItem(STORAGE_KEYS.favorites)));
+  let [favoriteScans, setFavoriteScans] = useState(() => parseFavoriteScans(localStorage.getItem(STORAGE_KEYS.favoriteScans)));
   let [favoriteNames, setFavoriteNames] = useState(() => parseFavoriteNames(localStorage.getItem(STORAGE_KEYS.favoriteNames)));
   let [fileTypeFilter, setFileTypeFilter] = useState<string | null>(null);
 
@@ -170,6 +172,10 @@ export function useScanSessions() {
   }, [excludeInput]);
 
   useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.favoriteScans, JSON.stringify(favoriteScans));
+  }, [favoriteScans]);
+
+  useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.favoriteNames, JSON.stringify(favoriteNames));
   }, [favoriteNames]);
 
@@ -216,6 +222,9 @@ export function useScanSessions() {
         clientScanId,
       });
       dispatch({ type: "complete", id: clientScanId, result });
+      setFavoriteScans((previous) => parseFavoriteScans(JSON.stringify({ ...previous, [targetPath]: {
+        bytes: result.root.size, scannedAt: Date.now(), partial: result.permissionDenied + result.errors > 0,
+      } })));
     } catch (err) {
       dispatch({ type: "fail", id: clientScanId, error: String(err) });
     } finally {
@@ -322,7 +331,10 @@ export function useScanSessions() {
 
   function scanFavorite(favorite: string) {
     setPath(favorite);
-    void scan(favorite);
+    const target = tryNormalizeFolderPath(favorite, homePath);
+    const active = scanSessions.find((session) => session.rootPath === target && session.status === "scanning");
+    if (active) { setError(""); selectSession(active.clientScanId); }
+    else void scan(target);
   }
 
   return {
@@ -358,6 +370,9 @@ export function useScanSessions() {
     pathSuggestions,
     favorites,
     favoriteNames,
+    favoriteScans,
+    moveFavorite: (target: string, direction: -1 | 1) => setFavorites((previous) => moveFavorite(previous, target, direction)),
+    removeFavorite: (target: string) => setFavorites((previous) => previous.filter((entry) => entry !== target)),
     renameFavorite: (target: string, name: string) => setFavoriteNames((previous) => renameFavorite(previous, target, name)),
     setFavorites,
     treeOpen,

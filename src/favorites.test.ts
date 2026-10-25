@@ -21,3 +21,16 @@ describe("favorite names", () => {
     expect(parseFavoriteNames('{"/a":1,"/b":" ","/c":"Cache"}')).toEqual({"/c":"Cache"});
   });
 });
+
+import { moveFavorite, parseFavoriteScans } from "./favorites";
+it("keeps ordering and removal stable across persistence", () => {
+  let paths = moveFavorite(["/a", "/b", "/c"], "/b", -1);
+  expect(paths).toEqual(["/b", "/a", "/c"]);
+  expect(moveFavorite(paths, "/b", -1)).toEqual(paths);
+  expect(moveFavorite(paths, "/missing", 1)).toEqual(paths);
+  expect(parseFavoritePaths(JSON.stringify(paths.filter(path => path !== "/a")))).toEqual(["/b", "/c"]);
+});
+it("restores valid scan metadata and rejects malformed entries", () => {
+  expect(parseFavoriteScans('{"/a":{"bytes":42,"scannedAt":1000,"partial":false},"/b":{"bytes":-1}}')).toEqual({"/a": {bytes:42, scannedAt:1000, partial:false}});
+  expect(parseFavoriteScans("[]")).toEqual({});
+});

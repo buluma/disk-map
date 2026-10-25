@@ -105,11 +105,16 @@ export default function App() {
           ＋ Choose folder…
         </button>
         <h2>Favorites</h2>
-        {[...new Set([...scan.pathSuggestions, ...scan.favorites])].map(
-          (path) => (
+        {scan.favorites.map(
+          (path, index) => (
             <FavoriteLocation
               key={path}
               path={path}
+              first={index === 0}
+              last={index === scan.favorites.length - 1}
+              scan={scan.favoriteScans[path]}
+              onMove={(direction) => scan.moveFavorite(path, direction)}
+              onRemove={() => scan.removeFavorite(path)}
               label={favoriteLabel(path, scan.favoriteNames)}
               onScan={() => scan.scanFavorite(path)}
               onRename={(name) => scan.renameFavorite(path, name)}
