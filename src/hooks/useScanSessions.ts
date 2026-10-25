@@ -18,12 +18,15 @@ import type {
 
 import { initialSessionState, sessionReducer } from "../scanSessions";
 
+import { parseFavoriteNames, parseFavoritePaths, renameFavorite } from "../favorites";
+
 const STORAGE_KEYS = {
   path: "disk-map:path",
   maxDepth: "disk-map:max-depth",
   filterQuery: "disk-map:filter-query",
   excludes: "disk-map:excludes",
   favorites: "disk-map:favorites",
+  favoriteNames: "disk-map:favorite-names",
 } as const;
 
 export function useScanSessions() {
@@ -60,7 +63,8 @@ export function useScanSessions() {
   let [reclaiming, setReclaiming] = useState(false);
   let [homePath, setHomePath] = useState("");
   let [pathSuggestions, setPathSuggestions] = useState<string[]>([]);
-  let [favorites, setFavorites] = useState<string[]>([]);
+  let [favorites, setFavorites] = useState(() => parseFavoritePaths(localStorage.getItem(STORAGE_KEYS.favorites)));
+  let [favoriteNames, setFavoriteNames] = useState(() => parseFavoriteNames(localStorage.getItem(STORAGE_KEYS.favoriteNames)));
   let [fileTypeFilter, setFileTypeFilter] = useState<string | null>(null);
 
   let fullTree = scanResult?.root ?? null;
@@ -107,17 +111,7 @@ export function useScanSessions() {
       setExcludeInput(storedExcludes);
     }
 
-    let storedFavorites = localStorage.getItem(STORAGE_KEYS.favorites);
-    if (storedFavorites) {
-      try {
-        let parsed = JSON.parse(storedFavorites);
-        if (Array.isArray(parsed)) {
-          setFavorites(parsed.filter((value): value is string => typeof value === "string"));
-        }
-      } catch {
-        setFavorites([]);
-      }
-    }
+
   }, []);
 
   useEffect(() => {
@@ -164,6 +158,10 @@ export function useScanSessions() {
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.excludes, excludeInput);
   }, [excludeInput]);
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.favoriteNames, JSON.stringify(favoriteNames));
+  }, [favoriteNames]);
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.favorites, JSON.stringify(favorites));
@@ -335,6 +333,8 @@ export function useScanSessions() {
     homePath,
     pathSuggestions,
     favorites,
+    favoriteNames,
+    renameFavorite: (target: string, name: string) => setFavoriteNames((previous) => renameFavorite(previous, target, name)),
     setFavorites,
     treeOpen,
     setTreeOpen,

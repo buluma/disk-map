@@ -21,6 +21,8 @@ import { ask } from "@tauri-apps/plugin-dialog";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { buildStorageColors, formatElapsed } from "./storageColors";
 import "./App.css";
+import { FavoriteLocation } from "./components/FavoriteLocation";
+import { favoriteLabel } from "./favorites";
 
 // xterm is heavy and only needed once a terminal is opened.
 let TerminalPanel = lazy(() =>
@@ -104,14 +106,13 @@ export default function App() {
         <h2>Favorites</h2>
         {[...new Set([...scan.pathSuggestions, ...scan.favorites])].map(
           (path) => (
-            <button
+            <FavoriteLocation
               key={path}
-              className="location"
-              title={path}
-              onClick={() => scan.scanFavorite(path)}
-            >
-              ☆ {path.split("/").filter(Boolean).pop() || "/"}
-            </button>
+              path={path}
+              label={favoriteLabel(path, scan.favoriteNames)}
+              onScan={() => scan.scanFavorite(path)}
+              onRename={(name) => scan.renameFavorite(path, name)}
+            />
           ),
         )}
         {!scan.favorites.length && (
