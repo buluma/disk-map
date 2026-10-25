@@ -21,6 +21,7 @@ import { ask } from "@tauri-apps/plugin-dialog";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { buildStorageColors, formatElapsed } from "./storageColors";
 import "./App.css";
+import { ScanComparisonPanel } from "./components/ScanComparisonPanel";
 import { ScanCoverage } from "./components/ScanCoverage";
 import { FavoriteLocation } from "./components/FavoriteLocation";
 import { favoriteLabel } from "./favorites";
@@ -105,11 +106,16 @@ export default function App() {
           ＋ Choose folder…
         </button>
         <h2>Favorites</h2>
-        {[...new Set([...scan.pathSuggestions, ...scan.favorites])].map(
-          (path) => (
+        {scan.favorites.map(
+          (path, index) => (
             <FavoriteLocation
               key={path}
               path={path}
+              first={index === 0}
+              last={index === scan.favorites.length - 1}
+              scan={scan.favoriteScans[path]}
+              onMove={(direction) => scan.moveFavorite(path, direction)}
+              onRemove={() => scan.removeFavorite(path)}
               label={favoriteLabel(path, scan.favoriteNames)}
               onScan={() => scan.scanFavorite(path)}
               onRename={(name) => scan.renameFavorite(path, name)}
@@ -271,6 +277,7 @@ export default function App() {
             </div>
           </section>
         )}
+        {scan.scanResult && !scan.resultStale && <ScanComparisonPanel view={scan.comparison} />}
         {scan.scanResult && <ScanCoverage result={scan.scanResult} />}
         {scan.scanProgress && (
           <section className="scan-progress">

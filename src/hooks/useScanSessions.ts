@@ -18,9 +18,11 @@ import type {
 
 import { initialSessionState, isPathScanning, sessionReducer } from "../scanSessions";
 
-import { parseFavoriteNames, parseFavoritePaths, renameFavorite } from "../favorites";
+import { moveFavorite, parseFavoriteNames, parseFavoritePaths, parseFavoriteScans, renameFavorite } from "../favorites";
 
 import { normalizeFolderPath, tryNormalizeFolderPath } from "../folderPaths";
+
+import { parseSnapshots, recordSnapshot, type ComparisonState } from "../scanComparison";
 
 const STORAGE_KEYS = {
   path: "disk-map:path",
@@ -29,6 +31,7 @@ const STORAGE_KEYS = {
   excludes: "disk-map:excludes",
   favorites: "disk-map:favorites",
   favoriteNames: "disk-map:favorite-names",
+  favoriteScans: "disk-map:favorite-scans",
 } as const;
 
 export function useScanSessions() {
@@ -44,6 +47,10 @@ export function useScanSessions() {
   let activeClientScanId = sessionState.selectedId;
   let nextScanId = useRef(Date.now());
   let pendingPaths = useRef(new Set<string>());
+  let canceledScans = useRef(new Set<number>());
+  let cleanupGeneration = useRef(0);
+  let snapshots = useRef(parseSnapshots(localStorage.getItem("disk-map:scan-snapshots")));
+  let [comparisons, setComparisons] = useState<Record<number, ComparisonState>>({});
   let targetScanning = isPathScanning(scanSessions, tryNormalizeFolderPath(path, homePath));
   let selectedSession = scanSessions.find((session) => session.clientScanId === activeClientScanId);
   let scanResult = selectedSession?.result ?? null;
@@ -59,7 +66,11 @@ export function useScanSessions() {
     setFileTypeFilter(null);
   }
   async function invalidateAfterCleanup() {
+    cleanupGeneration.current += 1;
     dispatch({ type: "cleanup" });
+    snapshots.current = {};
+    localStorage.removeItem("disk-map:scan-snapshots");
+    setComparisons({});
     await refreshVolumes();
   }
   let [volumes, setVolumes] = useState<VolumeInfo[]>([]);
@@ -68,6 +79,7 @@ export function useScanSessions() {
   let [reclaiming, setReclaiming] = useState(false);
   let [pathSuggestions, setPathSuggestions] = useState<string[]>([]);
   let [favorites, setFavorites] = useState(() => parseFavoritePaths(localStorage.getItem(STORAGE_KEYS.favorites)));
+  let [favoriteScans, setFavoriteScans] = useState(() => parseFavoriteScans(localStorage.getItem(STORAGE_KEYS.favoriteScans)));
   let [favoriteNames, setFavoriteNames] = useState(() => parseFavoriteNames(localStorage.getItem(STORAGE_KEYS.favoriteNames)));
   let [fileTypeFilter, setFileTypeFilter] = useState<string | null>(null);
 
@@ -170,6 +182,10 @@ export function useScanSessions() {
   }, [excludeInput]);
 
   useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.favoriteScans, JSON.stringify(favoriteScans));
+  }, [favoriteScans]);
+
+  useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.favoriteNames, JSON.stringify(favoriteNames));
   }, [favoriteNames]);
 
@@ -203,6 +219,9 @@ export function useScanSessions() {
     setPath(targetPath);
     pendingPaths.current.add(targetPath);
     let clientScanId = ++nextScanId.current;
+    const scanExcludes = parseExcludePatterns(excludeInput);
+    const scanDepth = maxDisplayDepth;
+    const generation = cleanupGeneration.current;
     setError("");
     setFocusedPath(null);
     setFileTypeFilter(null);
@@ -211,15 +230,26 @@ export function useScanSessions() {
     try {
       let result = await invoke<ScanResult>("scan_directory", {
         path: targetPath,
-        maxDisplayDepth,
-        excludes: parseExcludePatterns(excludeInput),
+        maxDisplayDepth: scanDepth,
+        excludes: scanExcludes,
         clientScanId,
       });
+      if (canceledScans.current.has(clientScanId)) return;
       dispatch({ type: "complete", id: clientScanId, result });
+      if (generation === cleanupGeneration.current) {
+        const recorded = recordSnapshot(snapshots.current, targetPath, result, scanExcludes, scanDepth, Date.now());
+        snapshots.current = recorded.store;
+        try { localStorage.setItem("disk-map:scan-snapshots", JSON.stringify(recorded.store)); } catch { /* Quota limits do not invalidate a completed scan. */ }
+        setComparisons((previous) => ({ ...previous, [clientScanId]: recorded.view }));
+      }
+      setFavoriteScans((previous) => parseFavoriteScans(JSON.stringify({ ...previous, [targetPath]: {
+        bytes: result.root.size, scannedAt: Date.now(), partial: result.permissionDenied + result.errors > 0,
+      } })));
     } catch (err) {
       dispatch({ type: "fail", id: clientScanId, error: String(err) });
     } finally {
       pendingPaths.current.delete(targetPath);
+      canceledScans.current.delete(clientScanId);
     }
   }
 
@@ -228,6 +258,7 @@ export function useScanSessions() {
     let ids = scanSessions.filter((session) => session.status === "scanning").map((session) => session.clientScanId);
     try {
       await invoke("cancel_scan");
+      ids.forEach(id => canceledScans.current.add(id));
       dispatch({ type: "cancel", ids });
     } catch (err) { setError(String(err)); }
   }
@@ -322,7 +353,10 @@ export function useScanSessions() {
 
   function scanFavorite(favorite: string) {
     setPath(favorite);
-    void scan(favorite);
+    const target = tryNormalizeFolderPath(favorite, homePath);
+    const active = scanSessions.find((session) => session.rootPath === target && session.status === "scanning");
+    if (active) { setError(""); selectSession(active.clientScanId); }
+    else void scan(target);
   }
 
   return {
@@ -336,6 +370,7 @@ export function useScanSessions() {
     excludeInput,
     setExcludeInput,
     scanResult,
+    comparison: activeClientScanId == null ? undefined : comparisons[activeClientScanId],
     setScanResult,
     focusedPath,
     setFocusedPath,
@@ -358,6 +393,9 @@ export function useScanSessions() {
     pathSuggestions,
     favorites,
     favoriteNames,
+    favoriteScans,
+    moveFavorite: (target: string, direction: -1 | 1) => setFavorites((previous) => moveFavorite(previous, target, direction)),
+    removeFavorite: (target: string) => setFavorites((previous) => previous.filter((entry) => entry !== target)),
     renameFavorite: (target: string, name: string) => setFavoriteNames((previous) => renameFavorite(previous, target, name)),
     setFavorites,
     treeOpen,
