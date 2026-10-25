@@ -1325,3 +1325,10 @@ summary {
 .favorite-menu > div { position: absolute; right: 0; top: 42px; min-width: 140px; padding: 6px; background: #242935; border: 1px solid #40506a; border-radius: 8px; box-shadow: 0 8px 20px #0006; }
 .favorite-menu button { display: block; width: 100%; text-align: left; padding: 8px; font-size: 12px; background: transparent; border: 0; }
 .favorite-location small { overflow: hidden; text-overflow: ellipsis; }
+
+.scan-comparison { padding: 14px 16px; border: 1px solid #303d51; border-radius: 10px; margin: 16px 0; font-size: 13px; }
+.scan-comparison p { color: #a0acc8; }
+.scan-comparison ul { list-style: none; padding: 0; margin: 0; }
+.scan-comparison li { display: flex; justify-content: space-between; gap: 20px; padding: 5px 0; }
+.scan-comparison li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scan-comparison li strong { white-space: nowrap; }
