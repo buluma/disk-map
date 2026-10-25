@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.0 — 2026-10-25
+
+- Redesign the storage explorer with a locations, favorites, and scan-history sidebar.
+- Place the storage map beside one sortable, expandable files-and-folders table, including at the default window size.
+- Centralize selected-item actions in an inspector; folder terminal and root-terminal actions are under More actions.
+- Connect map segments and table entries with stable branch colors, related descendant shades, and linked hover highlighting.
+- Add a persistent cleanup tray with selected size, item review, and existing dry-run confirmations.
+- Compact scan setup and secondary analytics, format scan times clearly, and hide unavailable volume estimate rows.
+- Keep filter controls available when results are empty and provide a Clear filters action.
+
 ## 0.3.0 — 2026-10-25
 
 - Add an in-app terminal with an optional root shell.
