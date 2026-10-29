@@ -37,7 +37,7 @@ The frontend is React + TypeScript on Vite; all filesystem work runs in a Rust b
 
 ## Prerequisites
 
-- **Runtime**: Node.js 20.19+ (or newer LTS)
+- **Runtime**: Node.js 22.23.4 or newer
 - **Package manager**: Bun (version declared in `package.json`)
 - **Rust**: `rustup` toolchain (stable)
 - **Platform deps**: Tauri v2 macOS prerequisites (`webkit2gtk`/Xcode CLI equivalents). See [Tauri v2 setup](https://v2.tauri.app/start/prerequisites/).
