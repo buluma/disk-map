@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.0 — 2026-12-05
+
+- Widen the sidebar and add a keyboard-accessible collapse control for more space in the explorer.
+- Refresh scans after failed cleanup attempts and explain when an operation may have partially completed.
+- Calculate unattributed usage from allocations on the scanned volume and expose the APFS Data volume separately on macOS.
+- Explain the display-depth limit in search and file-type filters, match the scanner’s extension rules, and open deeper folders as separate scans.
+- Keep up to five finished scans while preserving the selected result and all active scans.
+- Update the `cookie` dependency to 0.18.3 and run Rust tests in macOS CI.
+
 ## 0.6.0 — 2026-10-25
 
 - Accept home-folder shortcuts such as ~/Library/Caches and normalize folder paths consistently.
