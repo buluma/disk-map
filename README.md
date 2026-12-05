@@ -1,132 +1,46 @@
+<img src="src-tauri/icons/128x128.png" alt="" align="right" width="96" height="96">
+
 # Disk Map
 
-![Version](https://img.shields.io/badge/version-0.7.0-blue.svg)
-![Tauri](https://img.shields.io/badge/Tauri-v2-orange.svg)
-[![License: GPLv3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
+[![Latest release](https://img.shields.io/github/v/release/buluma/disk-map)](https://github.com/buluma/disk-map/releases/latest)
+[![CI](https://github.com/buluma/disk-map/actions/workflows/ci.yml/badge.svg)](https://github.com/buluma/disk-map/actions/workflows/ci.yml)
+[![License: GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0--only-blue)](LICENSE)
 
-> A Tauri v2 desktop storage scanner and cleanup tool inspired by DaisyDisk.
+Disk Map shows what’s taking up space on your Mac. Scan a folder or mounted volume, explore a circular map and sortable file table, and review cleanup candidates before you move anything to Trash.
 
-## Navigation
+**[Download for macOS](https://github.com/buluma/disk-map/releases/latest)** · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/buluma/disk-map/issues)
 
-| Lines | Section |
-|-------|---------|
-| 1 | Title + Badges |
-| 7 | Tagline |
-| 9 | Description |
-| 13 | Prerequisites |
-| 19 | Installation |
-| 25 | Usage |
-| 31 | Features |
-| 47 | Command Reference |
-| 75 | Configuration |
-| 82 | Development |
-| 89 | Tests |
-| 99 | Contributing |
-| 105 | Changelog |
-| 109 | Links |
-| 113 | License |
-| 117 | Credits |
+## Install on macOS
 
-## Description
+1. Download the universal DMG from the [latest release](https://github.com/buluma/disk-map/releases/latest). It runs on Apple Silicon and Intel Macs.
+2. Open the DMG and drag **Disk Map** into **Applications**.
+3. The app uses an ad-hoc signature. If macOS blocks the first launch, open **System Settings → Privacy & Security** and choose **Open Anyway** for Disk Map.
 
-Disk Map scans folders and mounted volumes, maps file and folder sizes recursively, previews items, and stages cleanup candidates. It surfaces hidden and purgeable space (macOS APFS) so you can see what is consuming a volume beyond the files you can browse.
+To verify your download, save the DMG and `SHA256SUMS` in the same folder and run `shasum -a 256 -c SHA256SUMS` from that folder.
 
-It is a **staged-cleanup** tool: nothing is mutated until you commit the Collector. Items move to Trash or are permanently deleted only after explicit confirmation, with per-item risk checks that block irreversible actions on critical paths.
+## Scan, explore, and clean up
 
-The frontend is React + TypeScript on Vite; all filesystem work runs in a Rust backend command invoked over Tauri's IPC. Long scans execute in a blocking thread pool (`spawn_blocking`) so the UI stays responsive and emits live progress events.
+1. **Scan a location.** Choose a volume, pick a folder, or enter a path such as `~/Downloads`. Open **Scan options** to adjust the display depth or enter comma-separated exclusions. Exclusions match parts of a name or full path regardless of capitalization.
+2. **Find the biggest items.** Explore the disk map and sortable folder table, view the largest files and file-type totals, or select an item to reveal it in Finder or preview it with Quick Look. Folders at the display limit keep their total size. Use **Scan this folder** to explore deeper. Search and file-type filters cover the displayed tree.
+3. **Review cleanup.** Use **Add to cleanup** to stage files and folders, then review the selected items and risk flags before confirming. Items in Trash still use disk space until Trash is emptied. Permanent deletion is a separate action with an explicit confirmation and native guards for critical paths.
+4. **Check what changed.** Scan the same folder again with the same options to compare its total size and the biggest changes among immediate entries. Comparisons require complete scans of a folder with up to 200 immediate entries. After cleanup, Disk Map reports per-item outcomes, shows observed changes in free space, and refreshes affected scans when possible.
 
-## Prerequisites
+Star often-used folders for quick access. Separate scans have their own progress and results, and the sidebar keeps up to five finished sessions. Use the toggle beside **Disk Map** to give the explorer more room. To work from a folder in the shell, select it and choose **More actions → Open terminal**.
 
-- **Runtime**: Node.js 22.23.4 or newer
-- **Package manager**: Bun (version declared in `package.json`)
-- **Rust**: `rustup` toolchain (stable)
-- **Platform deps**: Tauri v2 macOS prerequisites (`webkit2gtk`/Xcode CLI equivalents). See [Tauri v2 setup](https://v2.tauri.app/start/prerequisites/).
+## Understand the numbers
 
-## Installation
+| Metric | What it measures |
+| --- | --- |
+| Logical size | File lengths added up across the scan. Each hard-link entry counts toward the total. |
+| Allocated size | Filesystem blocks reported for scanned items, counting each hard-linked file once on Unix. APFS shared blocks, compression, and snapshots can affect the estimate. |
+| Unattributed usage | Used space on a single scanned volume minus the allocated file bytes found on that volume. On macOS with separate System and Data volumes, scan **Data** for its estimate. |
+| Purgeable space | Space macOS reports it can reclaim on a volume. Look under **Scan details & volume information**. |
 
-```bash
-bun install --frozen-lockfile
-```
+If Disk Map reports unreadable paths, the totals cover the readable items. On macOS, check **Privacy & Security → Files and Folders** or **Full Disk Access** for protected locations, then reopen Disk Map and rescan.
 
-The Rust backend is compiled by Tauri at `dev`/`build` time; no separate install step is required.
+## Build from source
 
-## Usage
-
-```bash
-bun run tauri dev      # launch the app in development
-bun run tauri build    # produce a signed/unsigned desktop bundle
-```
-
-In-app: paste or pick a path, set max depth and exclude patterns, then **Scan**. Use the tree, largest-items, and file-type panels to find space hogs. Select items into the **Collector**, review risks, then commit to Trash or permanent delete.
-
-## Download for macOS
-
-Published installers are available on the [Releases page](https://github.com/buluma/disk-map/releases). Download the universal `.dmg` for Intel and Apple Silicon, open it, and drag **Disk Map** into **Applications**.
-
-## Download a macOS CI build
-
-On a pull request, a push to `master`, or a manual CI run, the **macOS universal DMG** job builds an installer for Intel and Apple Silicon after validation passes. Download the `disk-map-macos-universal-unsigned-<commit>` artifact from the workflow run's **Artifacts** section, unzip it, open the DMG, and drag **Disk Map** into **Applications**. Artifacts are retained for 30 days.
-
-These builds have an ad-hoc signature for Apple Silicon compatibility, without an Apple Developer certificate or notarization. macOS may require **System Settings → Privacy & Security → Open Anyway** on first launch. See [Tauri's ad-hoc signing documentation](https://v2.tauri.app/distribute/sign/macos/#ad-hoc-signing).
-
-The job verifies that the DMG mounts, contains the app and Applications shortcut, has a valid code signature, and includes both CPU architectures before uploading it. No signing credentials are required.
-
-## Features
-
-- **Size accounting**: tree sizes are logical bytes; Unix allocated bytes deduplicate hard links. Shared APFS blocks and compression may still affect estimates.
-- **Bounded tree retention**: deeper directories are scanned for totals and analytics without retaining their descendants.
-- **Independent sessions**: select any scan session to view its own result; completion never changes the selection. Cleanup attempts mark existing scans stale, including when an operation fails after changing files. The app refreshes enclosing scans and volume capacity. History keeps up to five finished sessions and preserves the selected result.
-- **Native cleanup guards**: both Trash and permanent deletion reject roots, critical directories, home and its ancestors, relative paths, and parent traversal; final symlinks are removed as links.
-- **Recursive scan**: full directory size = sum of children; children sorted by size descending.
-- **Display depth pruning**: backend clamps `max_display_depth` to `[1, 12]` (default `4`); boundary folders keep their aggregated size. Open a boundary folder to scan deeper. Search and file-type filters cover the displayed tree.
-- **Symlink-safe**: uses `symlink_metadata` so symlinks are reported as file-like leaf nodes and never traversed.
-- **Exclude patterns**: case-insensitive substring match on name or full path; comma-separated from the UI.
-- **Live progress**: `scan-progress` events every 250 entries; newer scan for the same root cancels the older one.
-- **Hidden + purgeable space**: macOS APFS purgeable bytes via `diskutil`; the unattributed usage estimate subtracts unique allocated file bytes on the root device from that volume’s used space. On split macOS systems, open the Data volume for its estimate.
-- **Staged Collector**: add/remove items, see summary + risk flags (missing, symlink, critical path, covered-by-parent). Permanent delete is blocked while any blocker risk exists.
-- **Actions**: Reveal in Finder, Open, Quick Look preview, Move to Trash, Permanently delete, plus `list_volumes` and `reclaim_purgeable_space` (macOS).
-- **Favorites**: persist starred scan roots under `disk-map:favorites` (deduped, survives restart).
-
-## Command Reference
-
-All commands are invoked from the frontend via `@tauri-apps/api/core` `invoke`. Commands live in `lib.rs`, `actions.rs`, and `volumes.rs`. The registration entry point is [`src-tauri/src/lib.rs`](src-tauri/src/lib.rs); the registered handler list is the contract:
-
-```bash
-rg "(async )?fn (scan_directory|cancel_scan|reveal_in_finder|open_path|preview_path|move_to_trash|inspect_path|permanently_delete_path|list_volumes|get_purgeable_space|reclaim_purgeable_space)" src-tauri/src
-```
-
-| Command | Args | Returns | Purpose |
-|---------|------|---------|---------|
-| `scan_directory` | `path`, `max_display_depth?`, `excludes?`, `client_scan_id?` | `ScanResult` | Recursive size map + analytics |
-| `cancel_scan` | — | — | Cancel all active scans (generation bump) |
-| `reveal_in_finder` | `path` | `Result<(), String>` | Reveal in OS file manager |
-| `open_path` | `path` | `Result<(), String>` | Open item in default app |
-| `preview_path` | `path` | `Result<(), String>` | Quick Look (macOS) / open |
-| `move_to_trash` | `path` | `Result<(), String>` | Move to Trash / Recycle Bin |
-| `inspect_path` | `path` | `PathInspection` | `exists`/`isSymlink`/`isDir` |
-| `permanently_delete_path` | `path` | `Result<(), String>` | Delete file or dir (guarded) |
-| `list_volumes` | — | `Vec<VolumeInfo>` | Mounted volumes + capacity |
-| `get_purgeable_space` | `path` | `Option<u64>` | APFS purgeable bytes |
-| `reclaim_purgeable_space` | `path` | `Result<(), String>` | `tmutil thinlocalsnapshots` (macOS) |
-
-`ScanResult` shape (camelCase over the wire): `root: DiskNode`, `allocatedBytes?`, `hardLinkDuplicates`, `largestFiles`, `fileTypes`, `skippedPaths`, `hiddenBytes?`, `combinedSystemRoot`, `purgeableBytes?`, `nodes`, `files`, `dirs`, `skipped`, `permissionDenied`, `errors`, `elapsedMs`. See [`src-tauri/REFERENCE.md`](src-tauri/REFERENCE.md) for every struct and constraint.
-
-## Configuration
-
-No env vars are read by the app. The bundle is configured in [`src-tauri/tauri.conf.json`](src-tauri/tauri.conf.json):
-
-| Field | Value |
-|-------|-------|
-| `productName` | `Disk Map` |
-| `identifier` | `com.shadowwalker.disk-map` |
-| `version` | `0.7.0` |
-| `app.windows[0]` | `1100 × 800`, title `Disk Map` |
-| `build.devUrl` | `http://localhost:1420` |
-| `bundle.targets` | `all` |
-
-Capabilities are declared in [`src-tauri/capabilities/default.json`](src-tauri/capabilities/default.json) (`core:default`, `opener:default`, `dialog:default`).
-
-## Development
+Use stable Rust, the Bun version declared in [`package.json`](package.json), and the [Tauri platform prerequisites](https://v2.tauri.app/start/prerequisites/). CI uses Node.js 22.23.4 and Bun 1.4.4.
 
 ```bash
 git clone https://github.com/buluma/disk-map.git
@@ -135,38 +49,27 @@ bun install --frozen-lockfile
 bun run tauri dev
 ```
 
-## Tests
+Run `bun run tauri build` to build a desktop bundle.
+
+### Validate changes
 
 ```bash
-bun run test                                     # vitest (frontend utils/collector logic)
-cargo test --manifest-path src-tauri/Cargo.toml   # Rust scan engine + safety guards
+bun run test
+bun run build
+cargo test --locked --manifest-path src-tauri/Cargo.toml
 ```
 
-verify: both suites must pass before a PR is mergeable.
+Include the checks you ran when opening a pull request.
 
-## Contributing
+GitHub Actions runs the frontend and Rust suites and verifies an ad-hoc-signed universal macOS DMG. Download the `disk-map-macos-universal-unsigned-<commit>` artifact from a successful CI run to try a build before release. Artifacts are retained for 30 days. [CI workflow](.github/workflows/ci.yml)
 
-1. Fork the repo.
-2. Create a feature branch (`git checkout -b feature/my-thing`).
-3. Commit changes (`git commit -am 'Add my thing'`).
-4. Push (`git push origin feature/my-thing`).
-5. Open a Pull Request. Ensure `bun run test` and `cargo test` pass.
+### Project layout
 
-## Changelog
-
-See [CHANGELOG.md](CHANGELOG.md) and [Releases](https://github.com/buluma/disk-map/releases).
-
-## Links
-
-- Repository: https://github.com/buluma/disk-map
-- Issue tracker: https://github.com/buluma/disk-map/issues
+- [`src/`](src) contains the React and TypeScript interface.
+- [`src-tauri/src/`](src-tauri/src) contains the Rust scanner, filesystem actions, volume accounting, and terminal integration.
+- [`src-tauri/tauri.conf.json`](src-tauri/tauri.conf.json) configures the desktop app and bundle.
+- The [backend reference](src-tauri/REFERENCE.md) and [architecture decision](specs/adr/0001-tauri-v2-scan-architecture.md) explain scan behavior and the Tauri command contract.
 
 ## License
 
-Disk Map is licensed under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`). Distributed modified versions must provide corresponding source under GPLv3. Third-party dependencies retain their own licenses.
-
-The license text is included in app bundles as `LICENSE` in the resources directory.
-
-## Credits
-
-Built with [Tauri v2](https://v2.tauri.app/) (Rust + React/TypeScript), inspired by DaisyDisk.
+Disk Map is licensed under [GNU GPL version 3 only](LICENSE). The license is included in the app bundle. Disk Map is built with Tauri and inspired by DaisyDisk.
