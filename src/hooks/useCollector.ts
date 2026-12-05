@@ -110,7 +110,9 @@ export function useCollector({
       setCleanupOutcome(outcome);
       if (outcome.succeeded.length) {
         setCollectorItems((previous) => previous.filter(item => !outcome.succeeded.some(path => item.path === path || item.path.startsWith(`${path.replace(/\/+$/, "")}/`))));
-        try { await onCleanup(outcome.succeeded); }
+      }
+      if (outcome.affectedPaths.length) {
+        try { await onCleanup(outcome.affectedPaths); }
         catch (error) { setError(`Cleanup finished, but refreshing results failed: ${String(error)}`); }
       }
       if (outcome.failures.length) setError(`Some items could not be ${permanent ? "permanently deleted" : "moved to Trash"}. See cleanup results for affected paths.`);

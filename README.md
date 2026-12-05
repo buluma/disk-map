@@ -75,14 +75,14 @@ The job verifies that the DMG mounts, contains the app and Applications shortcut
 
 - **Size accounting**: tree sizes are logical bytes; Unix allocated bytes deduplicate hard links. Shared APFS blocks and compression may still affect estimates.
 - **Bounded tree retention**: deeper directories are scanned for totals and analytics without retaining their descendants.
-- **Independent sessions**: select any scan session to view its own result; completion never changes the selection. Cleanup marks existing and overlapping scans stale and refreshes volume capacity.
+- **Independent sessions**: select any scan session to view its own result; completion never changes the selection. Cleanup attempts mark existing scans stale, including when an operation fails after changing files. The app refreshes enclosing scans and volume capacity. History keeps up to five finished sessions and preserves the selected result.
 - **Native cleanup guards**: both Trash and permanent deletion reject roots, critical directories, home and its ancestors, relative paths, and parent traversal; final symlinks are removed as links.
 - **Recursive scan**: full directory size = sum of children; children sorted by size descending.
-- **Display depth pruning**: backend clamps `max_display_depth` to `[1, 12]` (default `4`); deeper nodes keep their aggregated size but drop descendants from the payload.
+- **Display depth pruning**: backend clamps `max_display_depth` to `[1, 12]` (default `4`); boundary folders keep their aggregated size. Open a boundary folder to scan deeper. Search and file-type filters cover the displayed tree.
 - **Symlink-safe**: uses `symlink_metadata` so symlinks are reported as file-like leaf nodes and never traversed.
 - **Exclude patterns**: case-insensitive substring match on name or full path; comma-separated from the UI.
 - **Live progress**: `scan-progress` events every 250 entries; newer scan for the same root cancels the older one.
-- **Hidden + purgeable space**: macOS APFS purgeable bytes via `diskutil`; `whole-volume unattributed usage estimate = volume.used − unique allocated file bytes`.
+- **Hidden + purgeable space**: macOS APFS purgeable bytes via `diskutil`; the unattributed usage estimate subtracts unique allocated file bytes on the root device from that volume’s used space. On split macOS systems, open the Data volume for its estimate.
 - **Staged Collector**: add/remove items, see summary + risk flags (missing, symlink, critical path, covered-by-parent). Permanent delete is blocked while any blocker risk exists.
 - **Actions**: Reveal in Finder, Open, Quick Look preview, Move to Trash, Permanently delete, plus `list_volumes` and `reclaim_purgeable_space` (macOS).
 - **Favorites**: persist starred scan roots under `disk-map:favorites` (deduped, survives restart).
@@ -109,7 +109,7 @@ rg "(async )?fn (scan_directory|cancel_scan|reveal_in_finder|open_path|preview_p
 | `get_purgeable_space` | `path` | `Option<u64>` | APFS purgeable bytes |
 | `reclaim_purgeable_space` | `path` | `Result<(), String>` | `tmutil thinlocalsnapshots` (macOS) |
 
-`ScanResult` shape (camelCase over the wire): `root: DiskNode`, `allocatedBytes?`, `hardLinkDuplicates`, `largestFiles`, `fileTypes`, `skippedPaths`, `hiddenBytes?`, `purgeableBytes?`, `nodes`, `files`, `dirs`, `skipped`, `permissionDenied`, `errors`, `elapsedMs`. See [`src-tauri/REFERENCE.md`](src-tauri/REFERENCE.md) for every struct and constraint.
+`ScanResult` shape (camelCase over the wire): `root: DiskNode`, `allocatedBytes?`, `hardLinkDuplicates`, `largestFiles`, `fileTypes`, `skippedPaths`, `hiddenBytes?`, `combinedSystemRoot`, `purgeableBytes?`, `nodes`, `files`, `dirs`, `skipped`, `permissionDenied`, `errors`, `elapsedMs`. See [`src-tauri/REFERENCE.md`](src-tauri/REFERENCE.md) for every struct and constraint.
 
 ## Configuration
 

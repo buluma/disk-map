@@ -256,6 +256,11 @@ export default function App() {
           />
         </div>
 
+        {scan.treeTruncated && (scan.filterQuery.trim() || scan.fileTypeFilter) && (
+          <p className="scan-status" role="status">
+            Filters search the displayed tree. Clear filters and open a deeper folder to scan its contents.
+          </p>
+        )}
         {scan.error && <p className="error">{scan.error}</p>}
         {collector.cleanupOutcome && <CleanupResult outcome={collector.cleanupOutcome} onDismiss={collector.dismissCleanupOutcome} />}
 
@@ -405,7 +410,7 @@ export default function App() {
 
         {scan.currentRoot && !scan.filteredTree && (
           <p className="empty">
-            No results match the current filters.{" "}
+            {scan.treeTruncated ? "No matches in the displayed tree." : "No results match the current filters."}{" "}
             <button
               className="action-btn"
               onClick={() => {

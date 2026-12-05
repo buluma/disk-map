@@ -8,6 +8,8 @@ import {
   collectorRoots,
   collectorSummary,
   filterTreeByFileType,
+  fileMatchesType,
+  hasTruncatedChildren,
   filterTree,
   findPathToNode,
   hasPermanentDeleteBlocker,
@@ -84,6 +86,30 @@ describe("filterTree", () => {
   it("returns null when nothing matches", () => {
     expect(filterTree(makeTree(), "does-not-exist")).toBeNull();
   });
+});
+
+describe("file type buckets", () => {
+  it("groups single-dot dotfiles and empty or blank extensions with extensionless files", () => {
+    for (const name of [".gitignore", "notes.", "notes. ", "LICENSE"]) {
+      expect(fileMatchesType(`/folder/${name}`, "(no extension)")).toBe(true);
+    }
+    expect(fileMatchesType("/folder/.config.JSON", "json")).toBe(true);
+    expect(fileMatchesType("/folder/.config.JSON", "JSON")).toBe(true);
+    expect(fileMatchesType("/folder/.JSON", "json")).toBe(false);
+  });
+
+  it("uses the filename and folds ASCII case like the scanner", () => {
+    expect(fileMatchesType("C:\\folder.with.dot\\README", "(no extension)")).toBe(true);
+    expect(fileMatchesType("/folder/file.ÄBC", "Äbc")).toBe(true);
+    expect(fileMatchesType("/folder/file.ÄBC", "äbc")).toBe(false);
+  });
+});
+
+it("detects display-depth pruning without confusing an empty directory for a pruned one", () => {
+  const root = makeTree();
+  expect(hasTruncatedChildren(root)).toBe(false);
+  root.children[0] = { ...root.children[0], children: [], children_truncated: true };
+  expect(hasTruncatedChildren(root)).toBe(true);
 });
 
 describe("parseExcludePatterns", () => {

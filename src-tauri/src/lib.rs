@@ -24,6 +24,7 @@ struct DiskNode {
     path: String,
     size: u64,
     is_dir: bool,
+    children_truncated: bool,
     children: Vec<DiskNode>,
 }
 
@@ -37,6 +38,7 @@ struct ScanResult {
     file_types: Vec<FileTypeStat>,
     skipped_paths: Vec<SkippedPath>,
     hidden_bytes: Option<u64>,
+    combined_system_root: bool,
     purgeable_bytes: Option<u64>,
     nodes: usize,
     files: usize,
@@ -125,6 +127,10 @@ struct ScanStats {
     errors: usize,
     skipped_paths: Vec<SkippedPath>,
     allocated_bytes: u64,
+    #[cfg(unix)]
+    root_device: Option<u64>,
+    #[cfg(unix)]
+    root_device_allocated_bytes: u64,
     hard_link_duplicates: usize,
     seen_files: HashSet<(u64, u64)>,
     display_depth: Option<usize>,
@@ -239,7 +245,10 @@ async fn scan_directory(
         .collect::<Vec<_>>();
     file_types.sort_by(|a, b| b.bytes.cmp(&a.bytes));
     let volume = volume_info_for_path(&path);
-    let purgeable_bytes = get_purgeable_space_for_path(&path).unwrap_or(None);
+    let purgeable_bytes = match &volume {
+        Some(volume) => volume.purgeable_bytes,
+        None => get_purgeable_space_for_path(&path).unwrap_or(None),
+    };
     // Only a whole-volume scan can estimate unattributed space. Logical sizes
     // include hard-link aliases and cannot be subtracted from allocated usage.
     let allocated_bytes = if cfg!(unix) {
@@ -247,11 +256,17 @@ async fn scan_directory(
     } else {
         None
     };
-    let hidden_bytes = volume.and_then(|v| {
-        (normalize_scan_key(&v.path) == normalize_scan_key(&path))
-            .then(|| allocated_bytes.map(|bytes| v.used_bytes.saturating_sub(bytes)))
-            .flatten()
+    let volume_root = volume.filter(|v| normalize_scan_key(&v.path) == normalize_scan_key(&path));
+    let combined_system_root = volume_root
+        .as_ref()
+        .is_some_and(|v| is_combined_system_root(&v.path));
+    #[cfg(unix)]
+    let hidden_bytes = volume_root.and_then(|v| {
+        (stats.root_device.is_some() && !combined_system_root)
+            .then(|| v.used_bytes.saturating_sub(stats.root_device_allocated_bytes))
     });
+    #[cfg(not(unix))]
+    let hidden_bytes = None;
 
     Ok(ScanResult {
         root: full_root,
@@ -261,6 +276,7 @@ async fn scan_directory(
         file_types,
         skipped_paths: stats.skipped_paths,
         hidden_bytes,
+        combined_system_root,
         purgeable_bytes,
         nodes: stats.nodes,
         files: stats.files,
@@ -726,6 +742,7 @@ mod tests {
         .unwrap();
         assert_eq!(node.size, 16384);
         assert_eq!(node.children.len(), 1);
+        assert!(node.children[0].children_truncated);
         assert!(node.children[0].children.is_empty());
         assert_eq!(stats.files, 2);
         assert_eq!(stats.hard_link_duplicates, 1);
@@ -736,6 +753,21 @@ mod tests {
         assert_eq!(largest.len(), 2);
         assert_eq!(types.get("bin"), Some(&(16384, 2)));
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn volume_estimate_subtracts_only_unique_allocations_on_the_root_device() {
+        let mut stats = ScanStats {
+            root_device: Some(10),
+            ..ScanStats::default()
+        };
+        record_file_allocation(&mut stats, 10, 1, 2, 512);
+        record_file_allocation(&mut stats, 10, 1, 2, 512);
+        record_file_allocation(&mut stats, 11, 1, 2, 4096);
+        assert_eq!(stats.allocated_bytes, 4608);
+        assert_eq!(stats.hard_link_duplicates, 1);
+        assert_eq!(stats.root_device_allocated_bytes, 512);
     }
 
     #[test]

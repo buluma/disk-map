@@ -47,7 +47,7 @@ export function ItemInspector({
             className="action-btn"
             onClick={() => onFocusDirectory(node.path)}
           >
-            Focus here
+            {node.children_truncated ? "Scan this folder" : "Focus here"}
           </button>
         )}
         <button className="action-btn" onClick={() => onReveal(node.path)}>
