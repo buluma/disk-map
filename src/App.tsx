@@ -88,71 +88,76 @@ export default function App() {
   return (
     <main className="app">
       <aside className="workspace-sidebar">
-        <div className="brand">
-          ◉ <span>Disk Map</span>
-        </div>
-        <h2>Locations</h2>
-        {scan.volumes.map((volume) => (
-          <button
-            className="location"
-            key={volume.path}
-            onClick={() => scan.setPath(volume.path)}
-            title={volume.path}
-          >
-            <span>▱ {volume.name}</span>
-            <small>{formatBytes(volume.availableBytes)} free</small>
-          </button>
-        ))}
-        <button className="location" onClick={scan.chooseFolder}>
-          ＋ Choose folder…
-        </button>
-        <h2>Favorites</h2>
-        {scan.favorites.map(
-          (path, index) => (
-            <FavoriteLocation
-              key={path}
-              path={path}
-              first={index === 0}
-              last={index === scan.favorites.length - 1}
-              scan={scan.favoriteScans[path]}
-              onMove={(direction) => scan.moveFavorite(path, direction)}
-              onRemove={() => scan.removeFavorite(path)}
-              label={favoriteLabel(path, scan.favoriteNames)}
-              onScan={() => scan.scanFavorite(path)}
-              onRename={(name) => scan.renameFavorite(path, name)}
-            />
-          ),
-        )}
-        {!scan.favorites.length && (
-          <p className="sidebar-hint">
-            Save a location with the star beside its path.
-          </p>
-        )}
-        <h2>
-          Scan history <span>{scan.scanSessions.length}</span>
-        </h2>
-        {scan.scanSessions.map((session) => (
-          <button
-            key={session.clientScanId}
-            className={`location session-location ${session.clientScanId === scan.activeClientScanId ? "active" : ""}`}
-            aria-pressed={session.clientScanId === scan.activeClientScanId}
-            title={session.rootPath}
-            onClick={() => scan.selectSession(session.clientScanId)}
-          >
-            <span>
-              {session.rootPath.split("/").filter(Boolean).pop() || "/"}
+        <details className="sidebar-disclosure" open>
+          <summary className="sidebar-toggle" aria-label="Disk Map sidebar" title="Toggle sidebar">
+            <span className="brand" aria-hidden="true">
+              ◉ <span>Disk Map</span>
             </span>
-            <small>
-              {session.status} ·{" "}
-              {formatBytes(
-                session.result?.root.size ?? session.progress.bytesAccumulated,
-              )}
-            </small>
+            <span className="sidebar-toggle-icon" aria-hidden="true" />
+          </summary>
+          <h2>Locations</h2>
+          {scan.volumes.map((volume) => (
+            <button
+              className="location"
+              key={volume.path}
+              onClick={() => scan.setPath(volume.path)}
+              title={volume.path}
+            >
+              <span>▱ {volume.name}</span>
+              <small>{formatBytes(volume.availableBytes)} free</small>
+            </button>
+          ))}
+          <button className="location" onClick={scan.chooseFolder}>
+            ＋ Choose folder…
           </button>
-        ))}
-        {!scan.scanSessions.length && (
-          <p className="sidebar-hint">Your scans will appear here.</p>
-        )}
+          <h2>Favorites</h2>
+          {scan.favorites.map(
+            (path, index) => (
+              <FavoriteLocation
+                key={path}
+                path={path}
+                first={index === 0}
+                last={index === scan.favorites.length - 1}
+                scan={scan.favoriteScans[path]}
+                onMove={(direction) => scan.moveFavorite(path, direction)}
+                onRemove={() => scan.removeFavorite(path)}
+                label={favoriteLabel(path, scan.favoriteNames)}
+                onScan={() => scan.scanFavorite(path)}
+                onRename={(name) => scan.renameFavorite(path, name)}
+              />
+            ),
+          )}
+          {!scan.favorites.length && (
+            <p className="sidebar-hint">
+              Save a location with the star beside its path.
+            </p>
+          )}
+          <h2>
+            Scan history <span>{scan.scanSessions.length}</span>
+          </h2>
+          {scan.scanSessions.map((session) => (
+            <button
+              key={session.clientScanId}
+              className={`location session-location ${session.clientScanId === scan.activeClientScanId ? "active" : ""}`}
+              aria-pressed={session.clientScanId === scan.activeClientScanId}
+              title={session.rootPath}
+              onClick={() => scan.selectSession(session.clientScanId)}
+            >
+              <span>
+                {session.rootPath.split("/").filter(Boolean).pop() || "/"}
+              </span>
+              <small>
+                {session.status} ·{" "}
+                {formatBytes(
+                  session.result?.root.size ?? session.progress.bytesAccumulated,
+                )}
+              </small>
+            </button>
+          ))}
+          {!scan.scanSessions.length && (
+            <p className="sidebar-hint">Your scans will appear here.</p>
+          )}
+        </details>
       </aside>
       <div className="workspace-main">
         <header className="workspace-header">
