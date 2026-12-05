@@ -20,7 +20,7 @@ export function FileTypeBreakdown({
   return (
     <section className="summary">
       <div className="summary-head">
-        <h2>Top File Types</h2>
+        <h2>Top File Types (Full Scan)</h2>
         <button className="collapse-btn" onClick={() => setOpen((v) => !v)}>
           {open ? "Collapse" : `Expand (${top.length})`}
         </button>
@@ -41,7 +41,7 @@ export function FileTypeBreakdown({
           ))}
           {selectedType && (
             <div className="summary-row total-row">
-              <span className="summary-name">Filtering by .{selectedType}</span>
+              <span className="summary-name">Filtering by {selectedType}</span>
               <button className="action-btn" onClick={() => onSelect(null)}>
                 Clear filter
               </button>

@@ -39,6 +39,10 @@ describe("volume estimates", () => {
     expect(html).toContain("disabled");
     expect(html).not.toContain("Unavailable");
   });
+  it("directs scans of the combined macOS root to the Data volume", () => {
+    expect(render({ combinedSystemRoot: true })).toContain("Scan the Data volume");
+    expect(render({ combinedSystemRoot: true, purgeableBytes: 1024 })).toContain("Scan the Data volume");
+  });
   it("shows known purgeable space without unavailable estimate rows", () => {
     let html = render({ hiddenBytes: null, purgeableBytes: 1024 });
     expect(html).toContain("1.00 KB");

@@ -8,6 +8,7 @@ export type ScanResult = {
   fileTypes: FileTypeStat[];
   skippedPaths: SkippedPath[];
   hiddenBytes?: number | null;
+  combinedSystemRoot?: boolean;
   purgeableBytes?: number | null;
   nodes: number;
   files: number;

@@ -35,7 +35,7 @@ Build on **Tauri v2**: a Rust backend exposing filesystem commands over IPC, wit
 
 - `max_display_depth` is clamped to `[1, 12]`, default `4` (backend `unwrap_or(4).clamp(1, 12)`).
 - Children of every directory are sorted by `size` descending.
-- `hidden_bytes` estimates unattributed whole-volume usage using unique allocated file bytes, with saturating arithmetic. Folder scans return no hidden estimate. Tree sizes remain logical bytes.
+- `hidden_bytes` estimates unattributed whole-volume usage using unique allocated file bytes on the root device, with saturating arithmetic. Folder scans and the combined macOS system root return no hidden estimate. Tree sizes remain logical bytes.
 - `skipped_paths` records at most the first 100 skipped entries.
 - Purgeable parsing must **never panic** on malformed `diskutil` output (unit-tested).
 - Native cleanup guards live in `src-tauri/src/actions.rs`; frontend risks provide early feedback.

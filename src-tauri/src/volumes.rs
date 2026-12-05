@@ -1,5 +1,8 @@
 use super::*;
 
+#[cfg(target_os = "macos")]
+const DATA_VOLUME_PATH: &str = "/System/Volumes/Data";
+
 #[tauri::command]
 pub(super) fn get_volume_info(path: String) -> Result<VolumeInfo, String> {
     volume_info_for_path(&path).ok_or_else(|| "Could not measure free space for this location".to_string())
@@ -63,6 +66,9 @@ pub(super) fn discover_volume_paths() -> Vec<String> {
     #[cfg(target_os = "macos")]
     {
         let mut out = vec![String::from("/")];
+        if Path::new(DATA_VOLUME_PATH).is_dir() {
+            out.push(DATA_VOLUME_PATH.to_string());
+        }
         if let Ok(entries) = fs::read_dir("/Volumes") {
             for entry in entries.flatten() {
                 let p = entry.path();
@@ -102,7 +108,7 @@ pub(super) fn discover_volume_paths() -> Vec<String> {
     }
 }
 
-pub(super) fn volume_info_for_path(path: &str) -> Option<VolumeInfo> {
+fn volume_usage_for_path(path: &str) -> Option<(String, u64, u64, u64)> {
     let output = Command::new("df").args(["-kP", path]).output().ok()?;
     if !output.status.success() {
         return None;
@@ -121,6 +127,27 @@ pub(super) fn volume_info_for_path(path: &str) -> Option<VolumeInfo> {
     let used_kb = cols.get(2)?.parse::<u64>().ok()?;
     let avail_kb = cols.get(3)?.parse::<u64>().ok()?;
     let mount = cols[5..].join(" ");
+    Some((mount, total_kb, used_kb, avail_kb))
+}
+
+pub(super) fn is_combined_system_root(mount: &str) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        // APFS firmlinks expose Data content under / alongside the sealed system
+        // volume. Their stat device IDs cannot reliably separate those views.
+        mount == "/"
+            && Path::new(DATA_VOLUME_PATH).is_dir()
+            && volume_usage_for_path(DATA_VOLUME_PATH).is_none_or(|(mount, ..)| mount != "/")
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = mount;
+        false
+    }
+}
+
+pub(super) fn volume_info_for_path(path: &str) -> Option<VolumeInfo> {
+    let (mount, total_kb, used_kb, avail_kb) = volume_usage_for_path(path)?;
     let name = if mount == "/" {
         String::from("System")
     } else {
@@ -238,6 +265,19 @@ pub(super) fn parse_purgeable_bytes_from_text(text: &str) -> Option<u64> {
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_separate_apfs_data_mount_is_scanable_and_makes_system_root_combined() {
+        if let Some((mount, ..)) = volume_usage_for_path(DATA_VOLUME_PATH) {
+            if mount == DATA_VOLUME_PATH {
+                assert!(discover_volume_paths().contains(&mount));
+                assert!(is_combined_system_root("/"));
+                assert!(!is_combined_system_root(&mount));
+            }
+        }
+    }
+
     #[test]
     fn measures_existing_volume_and_reports_missing_path() {
         let volume = get_volume_info("/".to_string()).expect("root volume is available");

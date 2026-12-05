@@ -11,12 +11,12 @@ export function HiddenSpacePanel({
   onReclaim: () => Promise<void>;
 }) {
   let otherHidden = otherHiddenBytes(result.hiddenBytes, result.purgeableBytes);
+  const systemRootNote = "The macOS system root can include files from multiple APFS volumes. Scan the Data volume to estimate its unattributed usage.";
 
   if (result.hiddenBytes == null && result.purgeableBytes == null) {
     return (
       <p className="estimate-note">
-        Volume estimates are unavailable for this scan. Scan a volume root to
-        estimate unattributed usage.
+        {result.combinedSystemRoot ? systemRootNote : "Volume estimates are unavailable for this scan. Scan a volume root to estimate unattributed usage."}
       </p>
     );
   }
@@ -35,11 +35,9 @@ export function HiddenSpacePanel({
           {reclaiming ? "Reclaiming..." : "Reclaim Purgeable"}
         </button>
       </div>
-      <p className="scan-status">
-        Purgeable space is volume-wide. Unattributed usage is estimated only for
-        volume-root scans; snapshots, filesystem metadata, compression, and
-        shared blocks can affect it.
-      </p>
+      <p className="scan-status">Purgeable space is volume-wide. {result.combinedSystemRoot
+        ? systemRootNote
+        : "Unattributed usage is estimated only for volume-root scans. Snapshots, filesystem metadata, compression, and shared blocks can affect it."}</p>
       <div className="summary-list">
         {result.hiddenBytes != null && (
           <div className="summary-row">

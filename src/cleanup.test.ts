@@ -20,3 +20,14 @@ it("matches cleanup descendants without matching sibling prefixes",()=>{
  expect(containsPath("/cache","/cache-other")).toBe(false);
  expect(containsPath("/","/cache")).toBe(true);
 });
+
+it("includes a failed recursive removal in the paths that need a scan refresh", async () => {
+  let removedChild = false;
+  const outcome = await runCleanup(["/parent/folder"], "permanent", async () => {
+    removedChild = true;
+    throw Error("could not remove another child");
+  }, async () => ({ path: "/", availableBytes: removedChild ? 110 : 100 }));
+  expect(outcome.succeeded).toEqual([]);
+  expect(outcome.failures).toHaveLength(1);
+  expect(outcome.affectedPaths).toEqual(["/parent/folder"]);
+});

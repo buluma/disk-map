@@ -3,6 +3,7 @@ export type DiskNode = {
   path: string;
   size: number;
   is_dir: boolean;
+  children_truncated?: boolean;
   children: DiskNode[];
 };
 
@@ -194,11 +195,20 @@ export function hasPermanentDeleteBlocker(risks: CollectorRisk[]): boolean {
 
 export function fileMatchesType(path: string, kind: string): boolean {
   if (!kind) return true;
-  if (kind === "(no extension)") {
-    let name = path.split("/").pop() ?? path;
-    return !name.includes(".");
-  }
-  return path.toLowerCase().endsWith(`.${kind.toLowerCase()}`);
+  // Match Rust's extension handling for dotfiles, whitespace and ASCII case.
+  const windowsPath = /^[a-z]:|^\\\\/i.test(path);
+  const name = path.split(windowsPath ? /[\\/]/ : "/").pop() ?? path;
+  const dot = name.lastIndexOf(".");
+  const extension = dot > 0 ? name.slice(dot + 1) : "";
+  const bucket = /\P{White_Space}/u.test(extension)
+    ? extension.replace(/[A-Z]/g, (letter) => letter.toLowerCase())
+    : "(no extension)";
+  return bucket === kind ||
+    (bucket !== "(no extension)" && bucket === kind.replace(/[A-Z]/g, (letter) => letter.toLowerCase()));
+}
+
+export function hasTruncatedChildren(node: DiskNode): boolean {
+  return Boolean(node.children_truncated) || node.children.some(hasTruncatedChildren);
 }
 
 export function removeNodeByPath(node: DiskNode, targetPath: string): DiskNode {

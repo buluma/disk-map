@@ -8,6 +8,7 @@ import {
   findPathToNode,
   filterTree,
   filterTreeByFileType,
+  hasTruncatedChildren,
   parseExcludePatterns,
 } from "../utils";
 import type {
@@ -26,7 +27,7 @@ import { parseSnapshots, recordSnapshot, type ComparisonState } from "../scanCom
 
 import { containsPath } from "../cleanup";
 
-type ScanOptions = { depth: number; excludes: string[]; select?: boolean; updatePath?: boolean };
+type ScanOptions = { depth: number; excludes: string[]; select?: boolean; updatePath?: boolean; exactPath?: boolean };
 
 const STORAGE_KEYS = {
   path: "disk-map:path",
@@ -86,7 +87,7 @@ export function useScanSessions() {
     for (const session of refresh) {
       if (before.sessions.some(active => active.status === "scanning" && active.rootPath === session.rootPath)) continue;
       const options = sessionOptions.current.get(session.clientScanId);
-      if (options) void scan(session.rootPath, { ...options, select: stateRef.current.selectedId === session.clientScanId, updatePath: false });
+      if (options) void scan(session.rootPath, { ...options, select: stateRef.current.selectedId === session.clientScanId, updatePath: false, exactPath: true });
     }
   }
   let [volumes, setVolumes] = useState<VolumeInfo[]>([]);
@@ -110,6 +111,7 @@ export function useScanSessions() {
     [fullTree, focusedPath],
   );
   let currentRoot = focusChain?.[focusChain.length - 1] ?? fullTree;
+  const treeTruncated = useMemo(() => currentRoot ? hasTruncatedChildren(currentRoot) : false, [currentRoot]);
   let typeFilteredTree = useMemo(
     () => (currentRoot ? filterTreeByFileType(currentRoot, fileTypeFilter) : null),
     [currentRoot, fileTypeFilter],
@@ -224,10 +226,10 @@ export function useScanSessions() {
     try {
       const entered = targetOverride ?? path;
       const home = entered.trim().startsWith("~") ? homePath || await homeDir() : homePath;
-      targetPath = normalizeFolderPath(entered, home);
+      targetPath = options?.exactPath ? entered : normalizeFolderPath(entered, home);
     } catch (err) { setError(String(err)); return; }
     if (!targetPath) return;
-    if (pendingPaths.current.has(targetPath) || isPathScanning(stateRef.current.sessions, targetPath)) {
+    if (pendingPaths.current.has(targetPath) || isPathScanning(stateRef.current.sessions, targetPath, options?.exactPath)) {
       setError(`A scan is already running for ${targetPath}`);
       return;
     }
@@ -304,6 +306,18 @@ export function useScanSessions() {
   }
 
   function onFocusDirectory(targetPath: string) {
+    if (!fullTree) return;
+    const node = findPathToNode(fullTree, targetPath)?.slice(-1)[0];
+    if (!node || node.children_truncated) {
+      const active = scanSessions.find((session) => session.rootPath === targetPath && session.status === "scanning");
+      if (active) {
+        selectSession(active.clientScanId);
+        return;
+      }
+      const previous = activeClientScanId == null ? undefined : sessionOptions.current.get(activeClientScanId);
+      if (previous) void scan(targetPath, { ...previous, exactPath: true });
+      return;
+    }
     setFocusedPath(targetPath);
   }
 
@@ -423,6 +437,7 @@ export function useScanSessions() {
     setFileTypeFilter,
     currentRoot,
     filteredTree,
+    treeTruncated,
     focusChain,
     scan,
     cancelScan,

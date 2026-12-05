@@ -52,6 +52,24 @@ pub(super) fn record_skip(path: &Path, error_kind: Option<ErrorKind>, stats: &mu
     }
 }
 
+#[cfg(unix)]
+pub(super) fn record_file_allocation(
+    stats: &mut ScanStats,
+    device: u64,
+    inode: u64,
+    links: u64,
+    bytes: u64,
+) {
+    if links > 1 && !stats.seen_files.insert((device, inode)) {
+        stats.hard_link_duplicates += 1;
+        return;
+    }
+    stats.allocated_bytes = stats.allocated_bytes.saturating_add(bytes);
+    if stats.root_device == Some(device) {
+        stats.root_device_allocated_bytes = stats.root_device_allocated_bytes.saturating_add(bytes);
+    }
+}
+
 pub(super) fn scan_path(
     path: &Path,
     excludes: &[String],
@@ -86,6 +104,11 @@ pub(super) fn scan_path(
         .unwrap_or(0);
     let metadata = fs::symlink_metadata(path).map_err(|e| ScanError::Io(e.kind()))?;
     let file_type = metadata.file_type();
+    #[cfg(unix)]
+    if depth == 0 && metadata.is_dir() {
+        use std::os::unix::fs::MetadataExt;
+        stats.root_device = Some(metadata.dev());
+    }
 
     let name = path
         .file_name()
@@ -99,13 +122,13 @@ pub(super) fn scan_path(
         #[cfg(unix)]
         {
             use std::os::unix::fs::MetadataExt;
-            if metadata.nlink() <= 1 || stats.seen_files.insert((metadata.dev(), metadata.ino())) {
-                stats.allocated_bytes = stats
-                    .allocated_bytes
-                    .saturating_add(metadata.blocks().saturating_mul(512));
-            } else {
-                stats.hard_link_duplicates += 1;
-            }
+            record_file_allocation(
+                stats,
+                metadata.dev(),
+                metadata.ino(),
+                metadata.nlink(),
+                metadata.blocks().saturating_mul(512),
+            );
         }
         progress.bytes_accumulated += metadata.len();
         if progress.entries_scanned % 250 == 0 {
@@ -143,11 +166,13 @@ pub(super) fn scan_path(
             path: path.to_string_lossy().to_string(),
             size: metadata.len(),
             is_dir: false,
+            children_truncated: false,
             children: Vec::new(),
         });
     }
 
     let mut children = Vec::new();
+    let mut children_truncated = false;
     let mut total_size = 0;
     stats.nodes += 1;
     stats.dirs += 1;
@@ -204,6 +229,8 @@ pub(super) fn scan_path(
                             total_size += child.size;
                             if stats.display_depth.map_or(true, |limit| depth < limit) {
                                 children.push(child);
+                            } else {
+                                children_truncated = true;
                             }
                         }
                         Err(ScanError::Canceled) => return Err(ScanError::Canceled),
@@ -222,6 +249,7 @@ pub(super) fn scan_path(
         path: path.to_string_lossy().to_string(),
         size: total_size,
         is_dir: true,
+        children_truncated,
         children,
     })
 }
@@ -280,6 +308,7 @@ pub(super) fn prune_for_display(
             path: node.path.clone(),
             size: node.size,
             is_dir: node.is_dir,
+            children_truncated: node.children_truncated || !node.children.is_empty(),
             children: Vec::new(),
         };
     }
@@ -295,6 +324,7 @@ pub(super) fn prune_for_display(
         path: node.path.clone(),
         size: node.size,
         is_dir: node.is_dir,
+        children_truncated: node.children_truncated,
         children,
     }
 }

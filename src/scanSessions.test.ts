@@ -44,9 +44,27 @@ describe("scan sessions", () => {
     for (let id = 1; id <= 8; id++) state = sessionReducer(state, start(id));
     expect(state.sessions).toHaveLength(8);
     for (let id = 2; id <= 8; id++) state = sessionReducer(state, { type: "complete", id, result });
+    expect(state.sessions.filter((session) => session.status !== "scanning")).toHaveLength(5);
     state = sessionReducer(state, start(9));
     expect(state.sessions.filter((session) => session.status === "scanning").map((session) => session.clientScanId)).toEqual([9, 1]);
     expect(state.sessions.filter((session) => session.status !== "scanning")).toHaveLength(5);
+  });
+
+  it("preserves an older selected result when newer scans finish in the background", () => {
+    let state = sessionReducer(initialSessionState, start(1));
+    state = sessionReducer(state, { type: "complete", id: 1, result });
+    for (let id = 2; id <= 7; id++) state = sessionReducer(state, { ...start(id), select: false });
+    state = sessionReducer(state, { type: "cancel" });
+    expect(state.selectedId).toBe(1);
+    expect(state.sessions.map((session) => session.clientScanId)).toEqual([7, 6, 5, 4, 1]);
+  });
+
+  it("selects the replacement when a background scan replaces the selected folder", () => {
+    let state = sessionReducer(initialSessionState, start(1, "/same"));
+    state = sessionReducer(state, { type: "complete", id: 1, result });
+    state = sessionReducer(state, { ...start(2, "/same"), select: false });
+    expect(state.selectedId).toBe(2);
+    expect(state.sessions.map((session) => session.clientScanId)).toEqual([2]);
   });
 });
 
@@ -54,6 +72,7 @@ describe("active scan target", () => {
   it("blocks the active target while allowing a different folder", () => {
     const state = sessionReducer(initialSessionState, start(1, "/cache"));
     expect(isPathScanning(state.sessions, " /cache ")).toBe(true);
+    expect(isPathScanning(state.sessions, "/cache ", true)).toBe(false);
     expect(isPathScanning(state.sessions, "/other")).toBe(false);
     expect(isPathScanning(state.sessions, "")).toBe(false);
   });

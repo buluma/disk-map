@@ -20,8 +20,8 @@ State is shared via `manage(AppState { next_scan_id, active_scans, cancel_genera
 
 | Struct | Fields | Notes |
 |--------|--------|-------|
-| `DiskNode` | `name, path, size: u64, is_dir: bool, children: Vec<DiskNode>` | Tree node. Leaf when `children` empty. |
-| `ScanResult` | `root, allocatedBytes?, hardLinkDuplicates, largestFiles, fileTypes, skippedPaths, hiddenBytes?, purgeableBytes?, nodes, files, dirs, skipped, permissionDenied, errors, elapsedMs` | Top-level scan envelope. |
+| `DiskNode` | `name, path, size: u64, is_dir: bool, children_truncated: bool, children: Vec<DiskNode>` | `children_truncated` marks a directory whose children were omitted at the display-depth limit. |
+| `ScanResult` | `root, allocatedBytes?, hardLinkDuplicates, largestFiles, fileTypes, skippedPaths, hiddenBytes?, combinedSystemRoot, purgeableBytes?, nodes, files, dirs, skipped, permissionDenied, errors, elapsedMs` | Top-level scan envelope. |
 | `LargestFile` | `name, path, size, parentPath` | Up to 100 entries, sorted desc. |
 | `FileTypeStat` | `kind, bytes, files` | `kind` = lowercase extension or `"(no extension)"`. |
 | `SkippedPath` | `path, reason` | `reason` ∈ {`Excluded`, `Permission denied`, `Filesystem error`}. Max 100 recorded. |
@@ -61,8 +61,8 @@ async fn scan_directory(
 5. **Largest files**: cap `largest_limit = 100`; maintained as a bounded vector; final result re-sorted desc.
 6. **Progress events**: emitted every 250 scanned entries and once at completion, tagged with `client_scan_id`. Event name `scan-progress`.
    verify: `grep -n "entries_scanned % 250" src-tauri/src/*.rs`
-7. **Hidden math**: Only whole-volume scans return `hiddenBytes`: used volume bytes minus unique allocated file bytes, saturating at zero. This is an estimate; folder scans return `null`.
-8. **Bounded retention preserves size**: `scan_path` traverses descendants for totals and analytics but retains children only below the display-depth limit. `prune_for_display` remains a test helper.
+7. **Hidden math**: A single-volume root scan returns `hiddenBytes`: used volume bytes minus unique allocated file bytes on the root device, saturating at zero. Folder scans and the combined macOS system root return `null`.
+8. **Bounded retention preserves size**: `scan_path` traverses descendants for totals and analytics but retains children only below the display-depth limit. The frontend can start a new scan at a truncated directory. `prune_for_display` remains a test helper.
    verify: `grep -n "fn prune_for_display" src-tauri/src/*.rs`
 
 ### Execution

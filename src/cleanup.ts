@@ -4,19 +4,22 @@ export type CleanupOutcome = {
   action: CollectorAction;
   succeeded: string[];
   failures: { path: string; error: string }[];
+  affectedPaths: string[];
   volumeChanges: { path: string; delta: number | null }[];
   measurementIncomplete: boolean;
 };
 
 /** Measurement is best effort: it must never prevent a user-confirmed cleanup. */
 export async function runCleanup(paths: string[], action: CollectorAction, remove: (path: string) => Promise<unknown>, measure: (path: string) => Promise<CleanupVolume>): Promise<CleanupOutcome> {
-  const outcome: CleanupOutcome = { action, succeeded: [], failures: [], volumeChanges: [], measurementIncomplete: false };
+  const outcome: CleanupOutcome = { action, succeeded: [], failures: [], affectedPaths: [], volumeChanges: [], measurementIncomplete: false };
   const before = new Map<string, CleanupVolume>();
   for (const path of paths) {
     try { const volume = await measure(path); if (!before.has(volume.path)) before.set(volume.path, volume); }
     catch { outcome.measurementIncomplete = true; }
   }
   for (const path of paths) {
+    // A removal can change the filesystem before reporting an error.
+    outcome.affectedPaths.push(path);
     try { await remove(path); outcome.succeeded.push(path); }
     catch (error) { outcome.failures.push({ path, error: String(error) }); }
   }
