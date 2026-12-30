@@ -63,7 +63,7 @@ cargo test --locked --manifest-path src-tauri/Cargo.toml
 
 Include the checks you ran when opening a pull request.
 
-GitHub Actions runs the frontend and Rust suites and verifies a signed universal macOS DMG. Builds of `master` use the release identity and produce `disk-map-macos-universal-signed-<commit>`, which is the DMG to release. Other builds use a throwaway identity and produce `disk-map-macos-universal-test-<commit>`, for trying a change out. Artifacts are retained for 30 days. [CI workflow](.github/workflows/ci.yml)
+GitHub Actions runs the frontend and Rust suites and verifies a signed universal macOS DMG. Builds of `master` use the release identity and produce `disk-map-macos-universal-signed-<commit>`, which is the DMG to release. Signing runs in its own job, away from the build's dependencies. Other builds use a throwaway identity and produce `disk-map-macos-universal-test-<commit>`, for trying a change out. Artifacts are retained for 30 days. [CI workflow](.github/workflows/ci.yml)
 
 ### Project layout
 

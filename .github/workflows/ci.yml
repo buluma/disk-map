@@ -92,9 +92,42 @@ jobs:
           bun run build
           cargo test --locked --manifest-path src-tauri/Cargo.toml
 
-      # All third-party build code runs here, before the signing identity exists.
-      - name: Build universal app
-        run: bun run tauri build --target universal-apple-darwin --no-bundle
+      # Ad-hoc signed here. Build dependencies can run any code they like, so this job never
+      # has the signing identity.
+      - name: Build universal DMG
+        env:
+          APPLE_SIGNING_IDENTITY: "-"
+        run: bun run tauri build --target universal-apple-darwin --bundles dmg
+
+      - name: Upload DMG for signing
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-dmg
+          path: src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  sign-dmg:
+    name: Sign macOS DMG
+    needs: macos-dmg
+    runs-on: macos-latest
+    timeout-minutes: 15
+
+    # A fresh runner that uses only macOS tools and scripts from this repository. Don't add
+    # dependency installs, caches or unpinned actions here: whatever runs in this job can
+    # take the key and sign as Disk Map, which people grant Full Disk Access.
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Download the built DMG
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned-dmg
+          path: ${{ runner.temp }}/unsigned
 
       # The DMG from master is what gets released. The same certificate every time, or macOS
       # drops Full Disk Access when people update.
@@ -124,16 +157,25 @@ jobs:
             "$GITHUB_WORKSPACE/scripts/import-signing-identity.sh"
           echo "APPLE_SIGNING_IDENTITY=Disk Map CI" >> "$GITHUB_ENV"
 
-      - name: Bundle signed universal DMG
-        run: bun run tauri bundle --target universal-apple-darwin --bundles dmg
+      - name: Sign DMG
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          dmgs=("$RUNNER_TEMP"/unsigned/*.dmg)
+          [[ ${#dmgs[@]} -eq 1 ]] || { echo "Expected exactly one DMG, found ${#dmgs[@]}" >&2; exit 1; }
+          mkdir signed
+          ./scripts/sign-dmg.sh "${dmgs[0]}" "signed/$(basename "${dmgs[0]}")"
+
+      - name: Remove the signing identity
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
 
       - name: Verify installable DMG
         shell: bash
         run: |
           set -euo pipefail
-          dmg_dir="src-tauri/target/universal-apple-darwin/release/bundle/dmg"
           shopt -s nullglob
-          dmgs=("$dmg_dir"/*.dmg)
+          dmgs=(signed/*.dmg)
           if [[ ${#dmgs[@]} -ne 1 ]]; then
             echo "Expected exactly one DMG, found ${#dmgs[@]}" >&2
             exit 1
@@ -156,10 +198,10 @@ jobs:
           lipo "$app/Contents/MacOS/$executable" -verify_arch arm64 x86_64
 
       - name: Upload DMG
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: disk-map-macos-universal-${{ github.ref == 'refs/heads/master' && 'signed' || 'test' }}-${{ github.sha }}
-          path: src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+          path: signed/*.dmg
           if-no-files-found: error
           retention-days: 30
           compression-level: 0
