@@ -92,8 +92,40 @@ jobs:
           bun run build
           cargo test --locked --manifest-path src-tauri/Cargo.toml
 
-      - name: Build unsigned universal DMG
-        run: bun run tauri build --target universal-apple-darwin --bundles dmg --config src-tauri/tauri.ci.conf.json
+      # All third-party build code runs here, before the signing identity exists.
+      - name: Build universal app
+        run: bun run tauri build --target universal-apple-darwin --no-bundle
+
+      # The DMG from master is what gets released. The same certificate every time, or macOS
+      # drops Full Disk Access when people update.
+      - name: Import the signing identity
+        if: github.ref == 'refs/heads/master'
+        env:
+          IDENTITY_P12: ${{ secrets.SIGNING_IDENTITY_P12 }}
+          IDENTITY_PASSWORD: ${{ secrets.SIGNING_IDENTITY_PASSWORD }}
+        run: |
+          ./scripts/import-signing-identity.sh
+          echo "APPLE_SIGNING_IDENTITY=Disk Map Signing" >> "$GITHUB_ENV"
+
+      # Everything else is signed the same way, with an identity that only lives for this run.
+      - name: Create a throwaway signing identity
+        if: github.ref != 'refs/heads/master'
+        run: |
+          cd "$RUNNER_TEMP"
+          PASSWORD="$(openssl rand -hex 24)"
+          /usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -days 2 -sha256 -subj "/CN=Disk Map CI" \
+            -addext "basicConstraints=critical,CA:FALSE" \
+            -addext "keyUsage=critical,digitalSignature" \
+            -addext "extendedKeyUsage=critical,codeSigning" \
+            -keyout ci-key.pem -out ci-cert.pem
+          /usr/bin/openssl pkcs12 -export -inkey ci-key.pem -in ci-cert.pem -name "Disk Map CI" \
+            -out ci.p12 -passout "pass:$PASSWORD"
+          IDENTITY_P12="$(base64 -i ci.p12)" IDENTITY_PASSWORD="$PASSWORD" \
+            "$GITHUB_WORKSPACE/scripts/import-signing-identity.sh"
+          echo "APPLE_SIGNING_IDENTITY=Disk Map CI" >> "$GITHUB_ENV"
+
+      - name: Bundle signed universal DMG
+        run: bun run tauri bundle --target universal-apple-darwin --bundles dmg
 
       - name: Verify installable DMG
         shell: bash
@@ -116,13 +148,17 @@ jobs:
           test -L "$mountpoint/Applications"
           cmp LICENSE "$app/Contents/Resources/LICENSE"
           codesign --verify --deep --strict "$app"
+          signature="$(codesign -d --verbose=2 "$app" 2>&1)"
+          echo "$signature"
+          grep -qx "Authority=$APPLE_SIGNING_IDENTITY" <<<"$signature"
+          grep -q "flags=.*runtime" <<<"$signature"
           executable=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Contents/Info.plist")
           lipo "$app/Contents/MacOS/$executable" -verify_arch arm64 x86_64
 
-      - name: Upload unsigned DMG
+      - name: Upload DMG
         uses: actions/upload-artifact@v7
         with:
-          name: disk-map-macos-universal-unsigned-${{ github.sha }}
+          name: disk-map-macos-universal-${{ github.ref == 'refs/heads/master' && 'signed' || 'test' }}-${{ github.sha }}
           path: src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
           if-no-files-found: error
           retention-days: 30

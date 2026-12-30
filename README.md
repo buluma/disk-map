@@ -14,7 +14,7 @@ Disk Map shows what’s taking up space on your Mac. Scan a folder or mounted vo
 
 1. Download the universal DMG from the [latest release](https://github.com/buluma/disk-map/releases/latest). It runs on Apple Silicon and Intel Macs.
 2. Open the DMG and drag **Disk Map** into **Applications**.
-3. The app uses an ad-hoc signature. If macOS blocks the first launch, open **System Settings → Privacy & Security** and choose **Open Anyway** for Disk Map.
+3. The app is self-signed, not notarized by Apple. If macOS blocks the first launch, open **System Settings → Privacy & Security** and choose **Open Anyway** for Disk Map.
 
 To verify your download, save the DMG and `SHA256SUMS` in the same folder and run `shasum -a 256 -c SHA256SUMS` from that folder.
 
@@ -49,7 +49,9 @@ bun install --frozen-lockfile
 bun run tauri dev
 ```
 
-Run `bun run tauri build` to build a desktop bundle.
+Run `bun run tauri build` to build a desktop bundle, or `./scripts/install-local.sh` to build Disk Map and install it in Applications.
+
+macOS ties permissions such as Full Disk Access to an app's signature. Release DMGs and local installs use the same self-signed identity, so updates keep them. Maintainers create it once with `./scripts/create-signing-identity.sh`. Without it, local installs are ad-hoc signed and lose their permissions with each build.
 
 ### Validate changes
 
@@ -61,7 +63,7 @@ cargo test --locked --manifest-path src-tauri/Cargo.toml
 
 Include the checks you ran when opening a pull request.
 
-GitHub Actions runs the frontend and Rust suites and verifies an ad-hoc-signed universal macOS DMG. Download the `disk-map-macos-universal-unsigned-<commit>` artifact from a successful CI run to try a build before release. Artifacts are retained for 30 days. [CI workflow](.github/workflows/ci.yml)
+GitHub Actions runs the frontend and Rust suites and verifies a signed universal macOS DMG. Builds of `master` use the release identity and produce `disk-map-macos-universal-signed-<commit>`, which is the DMG to release. Other builds use a throwaway identity and produce `disk-map-macos-universal-test-<commit>`, for trying a change out. Artifacts are retained for 30 days. [CI workflow](.github/workflows/ci.yml)
 
 ### Project layout
 
