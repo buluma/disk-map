@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.1 — 2026-12-30
+
+- Sign Disk Map with one stable certificate, so macOS keeps Full Disk Access and other permissions across updates. Moving from an earlier version changes the signature, so grant them again once.
+- Add a script that builds, signs and installs Disk Map from source.
+- Revamp the README with installation, scanning and cleanup guidance.
+
 ## 0.7.0 — 2026-12-05
 
 - Widen the sidebar and add a keyboard-accessible collapse control for more space in the explorer.
